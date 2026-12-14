@@ -1,110 +1,83 @@
 # VELORA
 
-**Your money. Your clarity. Your future.**
+**I tuoi soldi, in ordine.**
 
-VELORA is a personal finance app: dashboard, transactions, budgets, savings goals,
-analytics, a local assistant, onboarding, settings, light and dark themes.
-It is free, with no subscription, no account and no paid service.
+VELORA è un'app di finanza personale in italiano: spese, entrate, portafogli, budget, obiettivi,
+analisi e un report in PDF. È gratis, senza abbonamenti e senza account sul cloud: i dati restano
+sul tuo telefono.
 
-App online: <https://velora-qi1ne2.freebuff.site/>
+- Sito: <https://velora-qi1ne2.freebuff.site/>
+- Contatto: <veloraitalia@proton.me>
 
-## Stack
+## Cosa fa
 
-- React 18 + TypeScript, built with Vite 5.
-- No UI kit, no icon package, no chart library: the design system, the icon set and
-  the charts are written in this repository (SVG + CSS).
-- Data in `localStorage`, key `velora.state.v1`. No backend, no external API.
+- **Dati solo sul tuo telefono.** Movimenti, saldi e preferenze vivono in `localStorage`, nella
+  memoria del browser. Nessun server, nessun cloud, nessun tracciamento, nessuna pubblicità.
+- **Portafogli e valute.** Contanti, carta, banca: ogni portafoglio tiene la sua valuta e i totali
+  non si mescolano. Non ci sono cambi automatici.
+- **Categorie con emoji.** Ventitré categorie pronte e le tue categorie personalizzate, ognuna con
+  la sua emoji.
+- **Report in PDF.** Un PDF con i movimenti del periodo, pronto da stampare o da salvare.
+- **Backup.** Un file JSON che crei tu da Impostazioni → Backup, più l'import dello stesso file.
+  La password non è dentro il file.
 
-## Run locally
+## Pagine del sito
+
+| Percorso | Cosa mostra |
+| --- | --- |
+| `/` | L'app |
+| `/presentazione` | La presentazione pubblica |
+| `/privacy` | Privacy |
+| `/termini` | Termini |
+| `/contatti` | Contatti |
+| altro | Pagina 404 vera, con lo stato 404 |
+
+## Come si avvia in locale
 
 ```bash
 npm install
-npm run dev      # http://localhost:3000
-npm run build    # type check + production build in dist/
-npm run preview  # serve the production build
+npm run dev       # http://localhost:3000
+npm run build     # controllo dei tipi, build di produzione e pagine del sito
+npm run preview   # guarda la build di produzione
 ```
 
-## Architecture
+## Come si pubblica
+
+1. `npm run build` scrive tutto in `dist/`: l'app, le pagine `privacy`, `termini`, `contatti`,
+   `presentazione` e il file `404.html`.
+2. Carica `dist/` su un host statico.
+3. Le rotte dell'app devono servire `index.html`; una pagina inventata deve servire `404.html`
+   con stato 404. Se l'host non lo fa da solo, il file `deploy/velora/worker.js` contiene la
+   regola pronta (usata sul sito online).
+
+## Struttura
 
 ```
 src/
-  App.tsx              route table + shell + new transaction dialog + tap ripple
-  router.tsx           history API routing (pushState, popstate, Link)
-  store.tsx            state, persistence, actions, toasts
-  model.ts             types, demo dataset, pure financial selectors
-  lib/format.ts        currency, dates, percentages, amount parsing
-  lib/assistant.ts     rule-based answer engine (no network)
-  components/          ui.tsx, icons.tsx, charts.tsx, shell.tsx
-  pages/               Onboarding, Dashboard, Transactions, TransactionDetail,
-                       Budgets, Goals, Analytics, Assistant, Settings, TransactionForm
-public/                logo, favicon and app icon (SVG)
+  App.tsx            tabella delle rotte, guscio, dialoghi
+  router.tsx         navigazione con la History API
+  store.tsx          stato, salvataggio, azioni
+  model.ts           tipi, dati demo, calcoli
+  lib/               formattazione, backup, accesso, testi dell'aiuto
+  components/        interfaccia, icone, grafici, guscio
+  pages/             Panoramica, Movimenti, Portafogli, Budget, Obiettivi, Analisi,
+                     Impostazioni, Profilo, Report, Aiuto, pagine legali, presentazione
+public/              icone, logo, anteprima e immagine per i link condivisi
+scripts/pages.mjs    crea le pagine pubbliche dentro dist/ dopo la build
 ```
 
-Data model (same concepts as Cashew's Drift tables: transactions, categories,
-category budget limits, objectives):
+## Dati e privacy
 
-- `Transaction` — date, merchant, amount, type, category, method, notes, `demo` flag.
-- `Category` — name, kind, colour, icon.
-- `Budget` — category, limit, period (monthly or weekly).
-- `Goal` — name, target, saved, target date, monthly contribution.
-- `NotificationItem` — local alert, read/unread.
-- `Settings` — name, currency, locale, theme, week start, notifications, display.
+- Tutto resta nel browser che usa l'app. Non c'è login sul cloud e non c'è sincronizzazione.
+- La password serve solo su quel dispositivo e non si può recuperare.
+- Backup: Impostazioni → Backup. Cancellazione: Impostazioni → Cancella tutto.
+- I dati demo sono segnati `demo: true` e si tolgono con un tocco.
 
-All money figures come from these selectors. Nothing is hardcoded in the UI.
+## Una nota
 
-## Routes
-
-| Path | Screen |
-| --- | --- |
-| `/` | Dashboard |
-| `/transactions` | Transaction list, search, filters, sorting, pagination |
-| `/transactions/:id` | Transaction detail, edit, delete |
-| `/budgets` | Category budgets, progress, warnings |
-| `/goals` | Savings goals, contributions, milestones |
-| `/analytics` | Trends, weekly/monthly/yearly views, categories, insights |
-| `/assistant` | Local financial assistant |
-| `/notifications` | Notification centre and preferences |
-| `/settings` | Profile, appearance, region, privacy, data, free-product statement |
-
-Any other path shows a not-found screen with a way back.
-
-## Free product rules
-
-- No subscription, tier, paywall or trial anywhere in the code.
-- No paid dependency. Runtime dependencies: `react`, `react-dom` (MIT).
-  Dev dependencies: `vite`, `@vitejs/plugin-react`, `typescript`, `@types/react`,
-  `@types/react-dom` (MIT).
-- Hosting on Freebuff Sites (free tier). Local storage means no database cost.
-- The assistant uses local logic only: no AI API, no key, no per-request cost.
-- No analytics, no tracking pixels, no third-party scripts.
-
-## Data and privacy
-
-- Everything stays in the browser profile that uses the app.
-- Export: Settings → Sicurezza e privacy → Esporta dati (JSON).
-- Import the same file to restore a backup.
-- Delete: Settings → Dati → Cancella tutto.
-- Demo data is marked `demo: true`, shows a "Demo" badge and can be removed in one click.
-- There is no login and no encryption beyond what the browser provides. The app says this
-  in the interface instead of implying protection it does not have.
-
-## Motion and touch
-
-- Page change: 10px rise + fade, blocks stagger by 40ms.
-- Press feedback: buttons and rows scale down, a soft ripple starts where you touch.
-- Hover lift only on devices with a mouse (`@media (hover: hover)`).
-- Everything is off when the system asks for reduced motion.
-
-## Known limits
-
-- No bank connection, no CSV import, no multi-device sync, no accounts.
-- The assistant answers in Italian with fixed intents; it does not understand free-form
-  language beyond keyword matching.
-- Charts use the browser viewport; very small screens hide some axis labels.
-- Data in `localStorage` is lost if the user clears browsing data.
-- No automated test suite yet; checks so far are the TypeScript build and manual
-  browser passes over every route at mobile and desktop widths.
+VELORA è uno strumento informativo. Non dà consigli finanziari e non garantisce l'accuratezza dei
+calcoli se i dati inseriti sono sbagliati.
 
 ## Design
 
-See [BRAND.md](BRAND.md) for palette, type scale, spacing, radii, motion and component rules.
+Vedi [BRAND.md](BRAND.md) per colori, tipografia, spaziature, movimento e regole dei componenti.

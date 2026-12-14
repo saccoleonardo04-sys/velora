@@ -1,8 +1,11 @@
 /** VELORA data model, demo dataset and pure financial selectors.
- *  Same concepts as Cashew's Drift schema: transactions, categories,
- *  category budget limits and objectives, reduced to what the UI needs. */
+ *  Four ideas only: movements, categories, category budget limits and objectives,
+ *  reduced to what the interface needs. */
 
 import type { Currency, Locale } from "./lib/format";
+import { CURRENCY_CODES } from "./lib/format";
+import type { Account } from "./lib/access";
+import { ALL_EMOJIS } from "./lib/emojis";
 
 export type TxnType = "expense" | "income";
 export type PaymentMethod = "card" | "cash" | "transfer" | "direct debit";
@@ -12,8 +15,48 @@ export type Category = {
   name: string;
   kind: TxnType;
   color: string;
-  icon: string;
+  emoji: string; // native system emoji, never an image
+  custom?: boolean; // made by the user: can be deleted when unused
 };
+
+/** A wallet holds money: a bank account, cash, a card or a savings pot.
+ *  It is never called "account" in the interface. */
+export type WalletKind = "checking" | "cash" | "card" | "savings";
+
+export type Wallet = {
+  id: string;
+  name: string;
+  kind: WalletKind;
+  currency: Currency; // every wallet keeps its own money: no conversion
+  opening: number; // starting balance, positive or negative
+  color: string;
+  demo: boolean;
+};
+
+/** Money with no wallet, or an old save, is in the main currency. */
+export const DEFAULT_CURRENCY: Currency = "EUR";
+
+export const isCurrency = (value: unknown): value is Currency =>
+  typeof value === "string" && (CURRENCY_CODES as string[]).includes(value);
+
+/** Old wallets have no currency: they take the main one of the app. */
+export function migrateWallets(saved: Wallet[] | undefined, main: Currency): Wallet[] {
+  return (saved ?? []).map((wallet) => ({
+    ...wallet,
+    currency: isCurrency(wallet.currency) ? wallet.currency : main,
+  }));
+}
+
+export const WALLET_KINDS: { value: WalletKind; label: string; icon: string }[] = [
+  { value: "checking", label: "Conto", icon: "wallet" },
+  { value: "cash", label: "Contanti", icon: "cash" },
+  { value: "card", label: "Carta", icon: "card" },
+  { value: "savings", label: "Risparmio", icon: "trend" },
+];
+
+export const WALLET_COLORS = ["#6C4BE6", "#C58A5B", "#4A9E8C", "#7A8C99"];
+
+export const walletKindOf = (kind: WalletKind) => WALLET_KINDS.find((item) => item.value === kind) ?? WALLET_KINDS[0];
 
 export type Transaction = {
   id: string;
@@ -22,6 +65,7 @@ export type Transaction = {
   amount: number; // always positive, `type` gives the direction
   type: TxnType;
   categoryId: string;
+  walletId?: string; // missing on old data: it belongs to the first wallet
   method: PaymentMethod;
   notes: string;
   demo: boolean;
@@ -57,6 +101,7 @@ export type NotificationItem = {
 export type Settings = {
   name: string;
   email: string;
+  avatar?: string; // photo chosen from the phone, kept as a small data URL
   currency: Currency;
   locale: Locale;
   theme: "light" | "dark" | "system";
@@ -71,6 +116,8 @@ export type Settings = {
 export type AppState = {
   version: 1;
   onboarded: boolean;
+  /** Local access. No account means the user still has to create one. */
+  account?: Account;
   demoData: boolean;
   settings: Settings;
   categories: Category[];
@@ -78,22 +125,67 @@ export type AppState = {
   budgets: Budget[];
   goals: Goal[];
   notifications: NotificationItem[];
+  wallets: Wallet[];
 };
 
 export const CATEGORIES: Category[] = [
-  { id: "groceries", name: "Spesa", kind: "expense", color: "#7C9E7E", icon: "basket" },
-  { id: "dining", name: "Ristoranti", kind: "expense", color: "#C58A5B", icon: "cup" },
-  { id: "transport", name: "Trasporti", kind: "expense", color: "#6C87B5", icon: "car" },
-  { id: "home", name: "Casa", kind: "expense", color: "#8E8AA8", icon: "home" },
-  { id: "subscriptions", name: "Abbonamenti", kind: "expense", color: "#9B85DD", icon: "repeat" },
-  { id: "shopping", name: "Shopping", kind: "expense", color: "#C57C90", icon: "bag" },
-  { id: "health", name: "Salute", kind: "expense", color: "#5FA6A0", icon: "heart" },
-  { id: "travel", name: "Viaggi", kind: "expense", color: "#D0A34A", icon: "plane" },
-  { id: "utilities", name: "Bollette", kind: "expense", color: "#7A8C99", icon: "bolt" },
-  { id: "salary", name: "Stipendio", kind: "income", color: "#1F8A5B", icon: "arrow-down" },
-  { id: "freelance", name: "Libero professionista", kind: "income", color: "#2E6BFF", icon: "spark" },
-  { id: "refunds", name: "Rimborsi", kind: "income", color: "#4A9E8C", icon: "undo" },
+  { id: "groceries", name: "Spesa", kind: "expense", color: "#7C9E7E", emoji: "🛒" },
+  { id: "dining", name: "Ristoranti", kind: "expense", color: "#C58A5B", emoji: "🍽️" },
+  { id: "cafe", name: "Bar e caffè", kind: "expense", color: "#B08A6A", emoji: "☕" },
+  { id: "transport", name: "Trasporti", kind: "expense", color: "#6C87B5", emoji: "🚗" },
+  { id: "fuel", name: "Carburante", kind: "expense", color: "#8A8F98", emoji: "⛽" },
+  { id: "home", name: "Casa", kind: "expense", color: "#8E8AA8", emoji: "🏠" },
+  { id: "utilities", name: "Bollette", kind: "expense", color: "#7A8C99", emoji: "💡" },
+  { id: "shopping", name: "Abbigliamento", kind: "expense", color: "#C57C90", emoji: "👕" },
+  { id: "health", name: "Salute", kind: "expense", color: "#5FA6A0", emoji: "💊" },
+  { id: "leisure", name: "Svago", kind: "expense", color: "#A07CC0", emoji: "🎬" },
+  { id: "travel", name: "Viaggi", kind: "expense", color: "#D0A34A", emoji: "✈️" },
+  { id: "gifts", name: "Regali", kind: "expense", color: "#C58AA8", emoji: "🎁" },
+  { id: "subscriptions", name: "Abbonamenti", kind: "expense", color: "#9B85DD", emoji: "📱" },
+  { id: "pets", name: "Animali", kind: "expense", color: "#B08A5B", emoji: "🐱" },
+  { id: "sport", name: "Sport", kind: "expense", color: "#4A9E8C", emoji: "🏋️" },
+  { id: "education", name: "Studio", kind: "expense", color: "#6C87B5", emoji: "📚" },
+  { id: "other-expense", name: "Altro", kind: "expense", color: "#8E8AA8", emoji: "🔧" },
+  { id: "salary", name: "Stipendio", kind: "income", color: "#1F8A5B", emoji: "💼" },
+  { id: "gift-in", name: "Regalo", kind: "income", color: "#C58AA8", emoji: "🎁" },
+  { id: "refunds", name: "Rimborso", kind: "income", color: "#4A9E8C", emoji: "💰" },
+  { id: "investments", name: "Investimenti", kind: "income", color: "#2E6BFF", emoji: "📈" },
+  { id: "interest", name: "Interessi", kind: "income", color: "#7A8C99", emoji: "🏦" },
+  { id: "other-income", name: "Altro", kind: "income", color: "#8E8AA8", emoji: "🤝" },
 ];
+
+/** Emoji a user can pick for a category: native characters, grouped by theme. */
+export const CATEGORY_EMOJIS = ALL_EMOJIS;
+
+export const categoryEmoji = (category?: Category) => category?.emoji || "🏷️";
+
+/** Category used when the user picks none. */
+export const fallbackCategoryId = (kind: TxnType) => (kind === "income" ? "other-income" : "other-expense");
+
+/** Old ids that no longer exist in the set. Movements are kept, only the label moves. */
+const LEGACY_CATEGORY_IDS: Record<string, string> = { freelance: "other-income" };
+
+/** Built-in categories keep their name and colour, and take the emoji the user chose.
+ *  An old save without an emoji gets the built-in one. Custom categories stay as they are. */
+export function migrateCategories(saved?: Category[]): Category[] {
+  const savedById = new Map((saved ?? []).filter(Boolean).map((category) => [category.id, category]));
+  const builtIn = CATEGORIES.map((category) => {
+    const previous = savedById.get(category.id);
+    return previous?.emoji ? { ...category, emoji: previous.emoji } : category;
+  });
+  const known = new Set(CATEGORIES.map((category) => category.id));
+  const extra = (saved ?? [])
+    .filter((category) => category && !known.has(category.id) && !LEGACY_CATEGORY_IDS[category.id])
+    .map((category) => ({ ...category, emoji: category.emoji || "🏷️", custom: true }));
+  return [...builtIn, ...extra];
+}
+
+export function migrateTransactions(transactions: Transaction[]): Transaction[] {
+  return transactions.map((transaction) => {
+    const mapped = LEGACY_CATEGORY_IDS[transaction.categoryId];
+    return mapped ? { ...transaction, categoryId: mapped } : transaction;
+  });
+}
 
 export const DEFAULT_SETTINGS: Settings = {
   name: "Luca Ferri",
@@ -163,7 +255,12 @@ const MERCHANTS: Record<string, string[]> = {
   utilities: ["Enel Energia", "A2A Acqua", "Fastweb"],
 };
 
-export function buildDemoData(): Pick<AppState, "transactions" | "budgets" | "goals" | "notifications"> {
+export function buildDemoData(): Pick<AppState, "transactions" | "budgets" | "goals" | "notifications" | "wallets"> {
+  const wallets: Wallet[] = [
+    { id: "w-demo-main", name: "Conto corrente", kind: "checking", currency: "EUR", opening: 0, color: "#6C4BE6", demo: true },
+    { id: "w-demo-cash", name: "Contanti", kind: "cash", currency: "EUR", opening: 60, color: "#C58A5B", demo: true },
+    { id: "w-demo-savings", name: "Risparmio", kind: "savings", currency: "EUR", opening: 2400, color: "#4A9E8C", demo: true },
+  ];
   const random = rng(20261213);
   const transactions: Transaction[] = [];
   let id = 0;
@@ -199,7 +296,7 @@ export function buildDemoData(): Pick<AppState, "transactions" | "budgets" | "go
         merchant: random() > 0.5 ? "Cliente Aurora" : "Progetto Sito Web",
         amount: round(280 + random() * 740),
         type: "income",
-        categoryId: "freelance",
+        categoryId: "other-income",
         method: "transfer",
         notes: "Consulenza design",
       });
@@ -397,7 +494,12 @@ export function buildDemoData(): Pick<AppState, "transactions" | "budgets" | "go
     },
   ];
 
-  return { transactions, budgets, goals, notifications };
+  // Every demo movement goes to a wallet: cash payments to the cash pot.
+  for (const transaction of transactions) {
+    transaction.walletId = transaction.method === "cash" ? "w-demo-cash" : "w-demo-main";
+  }
+
+  return { transactions, budgets, goals, notifications, wallets };
 }
 
 export function emptyState(settings: Settings = DEFAULT_SETTINGS): AppState {
@@ -411,12 +513,16 @@ export function emptyState(settings: Settings = DEFAULT_SETTINGS): AppState {
     budgets: [],
     goals: [],
     notifications: [],
+    wallets: [
+      { id: "w-main", name: "Conto principale", kind: "checking", currency: settings.currency, opening: 0, color: "#6C4BE6", demo: false },
+    ],
   };
 }
 
 export function withDemo(state: AppState): AppState {
   const demo = buildDemoData();
-  return { ...state, demoData: true, ...demo };
+  const wallets = [...state.wallets, ...demo.wallets.filter((w) => !state.wallets.some((own) => own.id === w.id))];
+  return { ...state, demoData: true, ...demo, wallets };
 }
 
 /* ---------------------------- selectors ---------------------------- */
@@ -431,6 +537,63 @@ export function totalsOf(transactions: Transaction[]): Totals {
     else expenses += t.amount;
   }
   return { income, expenses, net: income - expenses, count: transactions.length };
+}
+
+/** Wallet of a movement. Old movements without an id belong to the first wallet. */
+export function walletOf(transaction: Transaction, wallets: Wallet[]): Wallet | undefined {
+  return wallets.find((wallet) => wallet.id === transaction.walletId) ?? wallets[0];
+}
+
+export function transactionsOfWallet(transactions: Transaction[], wallets: Wallet[], id: string): Transaction[] {
+  const fallback = wallets[0]?.id;
+  return transactions.filter((transaction) => (transaction.walletId ?? fallback) === id);
+}
+
+/** Starting balance plus income minus expenses of that wallet. */
+export function walletBalance(wallet: Wallet, transactions: Transaction[], wallets: Wallet[]): number {
+  return wallet.opening + totalsOf(transactionsOfWallet(transactions, wallets, wallet.id)).net;
+}
+
+/** Currency of a wallet. Old data without a wallet is in the main currency. */
+export function walletCurrencyOf(wallet: Wallet | undefined, main: Currency): Currency {
+  return wallet && isCurrency(wallet.currency) ? wallet.currency : main;
+}
+
+/** Currency of a movement: that of its wallet. No conversion, ever. */
+export function transactionCurrency(
+  transaction: Transaction,
+  wallets: Wallet[],
+  main: Currency,
+): Currency {
+  return walletCurrencyOf(walletOf(transaction, wallets), main);
+}
+
+/** Movements written in one currency. */
+export function transactionsInCurrency(
+  transactions: Transaction[],
+  wallets: Wallet[],
+  main: Currency,
+  currency: Currency,
+): Transaction[] {
+  return transactions.filter((transaction) => transactionCurrency(transaction, wallets, main) === currency);
+}
+
+export type CurrencyTotal = { currency: Currency; total: number; wallets: Wallet[]; count: number };
+
+/** One total per currency. The main currency comes first: never summed up with the others. */
+export function currencyTotals(wallets: Wallet[], transactions: Transaction[], main: Currency): CurrencyTotal[] {
+  const map = new Map<Currency, CurrencyTotal>();
+  for (const wallet of wallets) {
+    const currency = walletCurrencyOf(wallet, main);
+    const entry = map.get(currency) ?? { currency, total: 0, wallets: [], count: 0 };
+    entry.total += walletBalance(wallet, transactions, wallets);
+    entry.wallets.push(wallet);
+    entry.count += transactionsOfWallet(transactions, wallets, wallet.id).length;
+    map.set(currency, entry);
+  }
+  return [...map.values()].sort((a, b) =>
+    a.currency === b.currency ? 0 : a.currency === main ? -1 : b.currency === main ? 1 : a.currency.localeCompare(b.currency),
+  );
 }
 
 export function inMonth(transactions: Transaction[], key: string): Transaction[] {
@@ -455,6 +618,24 @@ export function monthlySeries(transactions: Transaction[], count = 6): MonthPoin
   });
 }
 
+export type DayPoint = { date: string; income: number; expenses: number; net: number };
+
+/** One entry per day, oldest first, empty days included: the chart never skips a day. */
+export function dailySeries(transactions: Transaction[], days: number, end = new Date()): DayPoint[] {
+  const byDate = new Map<string, { income: number; expenses: number }>();
+  for (const t of transactions) {
+    const entry = byDate.get(t.date) ?? { income: 0, expenses: 0 };
+    if (t.type === "income") entry.income += t.amount;
+    else entry.expenses += t.amount;
+    byDate.set(t.date, entry);
+  }
+  return Array.from({ length: days }, (_, i) => {
+    const date = iso(new Date(end.getFullYear(), end.getMonth(), end.getDate() - (days - 1 - i)));
+    const entry = byDate.get(date) ?? { income: 0, expenses: 0 };
+    return { date, income: entry.income, expenses: entry.expenses, net: entry.income - entry.expenses };
+  });
+}
+
 export type CategorySlice = { category: Category; amount: number; share: number; count: number };
 
 export function categoryBreakdown(transactions: Transaction[], categories: Category[], type: TxnType = "expense"): CategorySlice[] {
@@ -471,7 +652,7 @@ export function categoryBreakdown(transactions: Transaction[], categories: Categ
   }
   return [...sums.entries()]
     .map(([id, { amount, count }]) => {
-      const category = byId.get(id) ?? { id, name: id, kind: type, color: "#8E8AA8", icon: "bag" };
+      const category: Category = byId.get(id) ?? { id, name: id, kind: type, color: "#8E8AA8", emoji: "🏷️" };
       return { category, amount, count, share: total > 0 ? amount / total : 0 };
     })
     .sort((a, b) => b.amount - a.amount);
@@ -494,12 +675,12 @@ export function budgetStatuses(
   reference = new Date(),
 ): BudgetStatus[] {
   return budgets.map((budget) => {
-    const category = categories.find((c) => c.id === budget.categoryId) ?? {
+    const category: Category = categories.find((c) => c.id === budget.categoryId) ?? {
       id: budget.categoryId,
       name: budget.categoryId,
       kind: "expense" as const,
       color: "#8E8AA8",
-      icon: "bag",
+      emoji: "🏷️",
     };
     let from: string;
     if (budget.period === "weekly") {

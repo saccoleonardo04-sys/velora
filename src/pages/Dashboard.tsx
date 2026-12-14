@@ -1,13 +1,16 @@
-import React, { useMemo } from "react";
-import { Badge, Bar, Button, Card, CardHead, EmptyState, PageHead } from "../components/ui";
-import { Icon, CategoryIcon } from "../components/icons";
-import { AreaChart } from "../components/charts";
+import React, { useMemo, useState } from "react";
+import { Badge, Bar, Button, Card, CardHead, EmptyState, PageHead, Segmented } from "../components/ui";
+import { Icon } from "../components/icons";
+import { CategoryEmoji, CategoryTile } from "../components/category";
+import { AreaChart, DayChart } from "../components/charts";
 import { Link, useRouter } from "../router";
 import { useVelora } from "../store";
 import {
   budgetStatuses,
   categoryBreakdown,
   changeRatio,
+  currencyTotals,
+  dailySeries,
   goalStatuses,
   inMonth,
   iso,
@@ -15,29 +18,60 @@ import {
   monthlySeries,
   savingsRate,
   totalsOf,
+  transactionCurrency,
+  transactionsInCurrency,
+  walletBalance,
 } from "../model";
 import { monthLabel, shortDate } from "../lib/format";
+import { useAnimatedNumber } from "../lib/useAnimatedNumber";
 
 export default function Dashboard({ onNewTransaction }: { onNewTransaction: () => void }) {
   const { state, fmt, clearDemo, loadDemo } = useVelora();
   const { navigate } = useRouter();
   const { transactions, categories, settings } = state;
+  const main = settings.currency;
+  // Every figure on this page is in the main currency: no invented exchange rates.
+  const mainTransactions = useMemo(
+    () => transactionsInCurrency(transactions, state.wallets, main, main),
+    [transactions, state.wallets, main],
+  );
 
   const thisKey = iso(monthStart()).slice(0, 7);
   const prevKey = iso(monthStart(-1)).slice(0, 7);
-  const current = useMemo(() => totalsOf(inMonth(transactions, thisKey)), [transactions, thisKey]);
-  const previous = useMemo(() => totalsOf(inMonth(transactions, prevKey)), [transactions, prevKey]);
-  const all = useMemo(() => totalsOf(transactions), [transactions]);
-  const series = useMemo(() => monthlySeries(transactions, 6), [transactions]);
-  const budgets = useMemo(() => budgetStatuses(state.budgets, transactions, categories), [state.budgets, transactions, categories]);
+  const current = useMemo(() => totalsOf(inMonth(mainTransactions, thisKey)), [mainTransactions, thisKey]);
+  const previous = useMemo(() => totalsOf(inMonth(mainTransactions, prevKey)), [mainTransactions, prevKey]);
+
+  const series = useMemo(() => monthlySeries(mainTransactions, 6), [mainTransactions]);
+  const [dayRange, setDayRange] = useState<"7" | "30" | "90">("30");
+  const dayPoints = useMemo(() => dailySeries(mainTransactions, Number(dayRange)), [mainTransactions, dayRange]);
+  const budgets = useMemo(
+    () => budgetStatuses(state.budgets, mainTransactions, categories),
+    [state.budgets, mainTransactions, categories],
+  );
   const goals = useMemo(() => goalStatuses(state.goals), [state.goals]);
   const recent = transactions.slice(0, 6);
   const expenseChange = changeRatio(current.expenses, previous.expenses);
-  const rate = savingsRate(inMonth(transactions, thisKey));
+  const rate = savingsRate(inMonth(mainTransactions, thisKey));
   const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? "Categoria";
   const categoryOf = (id: string) => categories.find((c) => c.id === id);
   const hasData = transactions.length > 0;
-  const topCategory = categoryBreakdown(inMonth(transactions, thisKey), categories)[0];
+  const mainCategories = useMemo(
+    () => categoryBreakdown(inMonth(mainTransactions, thisKey), categories).slice(0, 3),
+    [mainTransactions, categories, thisKey],
+  );
+  const maxSpent = mainCategories[0]?.amount ?? 0;
+  const walletRows = state.wallets
+    .filter((wallet) => (wallet.currency ?? main) === main)
+    .map((wallet) => ({
+      wallet,
+      balance: walletBalance(wallet, transactions, state.wallets),
+    }));
+  const walletsTotal = walletRows.reduce((sum, row) => sum + row.balance, 0);
+  // Numbers slide to their new value instead of jumping.
+  const shownTotal = useAnimatedNumber(walletsTotal);
+  const shownIncome = useAnimatedNumber(current.income);
+  const shownExpenses = useAnimatedNumber(current.expenses);
+  const otherGroups = currencyTotals(state.wallets, transactions, main).filter((group) => group.currency !== main);
 
   const greeting = (() => {
     const hour = new Date().getHours();
@@ -51,17 +85,6 @@ export default function Dashboard({ onNewTransaction }: { onNewTransaction: () =
       <PageHead
         eyebrow={monthLabel(thisKey, settings.locale)}
         title={`${greeting}${settings.name ? `, ${settings.name.split(" ")[0]}` : ""}`}
-        sub="Una vista chiara di dove sei, senza rumore."
-        actions={
-          <>
-            <Button variant="ghost" size="sm" icon={<Icon name="list" size={15} />} onClick={() => navigate("/transactions")}>
-              Movimenti
-            </Button>
-            <Button variant="primary" size="sm" icon={<Icon name="plus" size={15} />} onClick={onNewTransaction}>
-              Aggiungi
-            </Button>
-          </>
-        }
       />
 
       {state.demoData ? (
@@ -69,11 +92,9 @@ export default function Dashboard({ onNewTransaction }: { onNewTransaction: () =
           <Badge tone="lav" dot>
             Dati demo
           </Badge>
-          <span className="small">
-            Questi numeri sono di esempio, non sono soldi veri. Le tue transazioni, se ne aggiungi, restano separate.
-          </span>
+          <span className="small">Dati di esempio, non soldi veri.</span>
           <Button variant="quiet" size="sm" onClick={clearDemo}>
-            Cancella i dati demo
+            Cancella
           </Button>
         </div>
       ) : null}
@@ -82,12 +103,9 @@ export default function Dashboard({ onNewTransaction }: { onNewTransaction: () =
         <section className="hero-card">
           <div className="row-between" style={{ alignItems: "flex-start" }}>
             <div>
-              <span className="eyebrow">Saldo dalle transazioni</span>
+              <span className="eyebrow">Saldo totale · {main}</span>
               <div className="balance-value num" style={{ marginTop: 8 }}>
-                {fmt(all.net)}
-              </div>
-              <div className="small" style={{ marginTop: 6 }}>
-                Somma di {all.count} movimenti salvati su questo dispositivo
+                {fmt(shownTotal, { currency: main })}
               </div>
             </div>
             <div className="row" style={{ gap: 6 }}>
@@ -95,16 +113,41 @@ export default function Dashboard({ onNewTransaction }: { onNewTransaction: () =
             </div>
           </div>
 
-          <div className="grid grid-3" style={{ marginTop: 26, gap: 18 }}>
+          {walletRows.length > 1 ? (
+            <div className="wallet-strip">
+              {walletRows.map(({ wallet, balance }) => (
+                <Link key={wallet.id} to="/wallets" className="wallet-chip">
+                  <span className="wallet-dot" style={{ background: wallet.color }} />
+                  <span className="wallet-chip-name">{wallet.name}</span>
+                  <span className="wallet-chip-amount num">{fmt(balance, { currency: wallet.currency })}</span>
+                </Link>
+              ))}
+            </div>
+          ) : null}
+
+          {otherGroups.length > 0 ? (
+            <div className="currency-groups">
+              {otherGroups.map((group) => (
+                <div className="currency-row" key={group.currency}>
+                  <span className="currency-badge">{group.currency}</span>
+                  <span className="currency-names">{group.wallets.map((wallet) => wallet.name).join(", ")}</span>
+                  <span className="num currency-amount">{fmt(group.total, { currency: group.currency })}</span>
+                </div>
+              ))}
+              <span className="tiny">Fuori dal totale: valute diverse, nessun cambio.</span>
+            </div>
+          ) : null}
+
+          <div className="grid grid-3 hero-metrics" style={{ marginTop: 26, gap: 18 }}>
             <div className="metric">
               <span className="metric-label">Entrate del mese</span>
               <span className="metric-value num" style={{ color: "var(--positive)" }}>
-                {fmt(current.income)}
+                {fmt(shownIncome)}
               </span>
             </div>
             <div className="metric">
               <span className="metric-label">Spese del mese</span>
-              <span className="metric-value num">{fmt(current.expenses)}</span>
+              <span className="metric-value num">{fmt(shownExpenses)}</span>
               {expenseChange !== null ? (
                 <span className="tiny" style={{ color: expenseChange > 0 ? "var(--negative)" : "var(--positive)" }}>
                   {expenseChange > 0 ? "▲" : "▼"} {Math.abs(Math.round(expenseChange * 100))}% sul mese scorso
@@ -116,13 +159,13 @@ export default function Dashboard({ onNewTransaction }: { onNewTransaction: () =
             <div className="metric">
               <span className="metric-label">Tasso di risparmio</span>
               <span className="metric-value num">{current.income > 0 ? `${Math.round(rate * 100)}%` : "—"}</span>
-              <span className="tiny">Differenza tra entrate e spese del mese</span>
+              <span className="tiny hero-note">Differenza tra entrate e spese del mese</span>
             </div>
           </div>
 
           <div style={{ marginTop: 26, paddingTop: 20, borderTop: "1px solid var(--line)" }}>
             <div className="row-between">
-              <span className="eyebrow">Andamento degli ultimi 6 mesi</span>
+              <span className="eyebrow">Ultimi 6 mesi</span>
               <Link to="/analytics" className="btn btn-quiet btn-sm">
                 Analisi <Icon name="chevron-right" size={14} />
               </Link>
@@ -137,43 +180,6 @@ export default function Dashboard({ onNewTransaction }: { onNewTransaction: () =
         </section>
 
         <div className="stack">
-          <Card>
-            <CardHead title="Questo mese in breve" sub={monthLabel(thisKey, settings.locale)} />
-            <div className="stack-sm">
-              <div className="row-between">
-                <span className="small">Entrate</span>
-                <span className="num amount income">{fmt(current.income)}</span>
-              </div>
-              <div className="row-between">
-                <span className="small">Spese</span>
-                <span className="num amount">{fmt(current.expenses)}</span>
-              </div>
-              <hr className="divider" />
-              <div className="row-between">
-                <span className="h4">Risparmiato</span>
-                <span className="num h4" style={{ color: current.net >= 0 ? "var(--positive)" : "var(--negative)" }}>
-                  {fmt(current.net, { sign: true })}
-                </span>
-              </div>
-              {topCategory ? (
-                <div
-                  className="row"
-                  style={{ gap: 10, marginTop: 6, padding: "10px 12px", background: "var(--surface-2)", borderRadius: "var(--r-md)" }}
-                >
-                  <span className="avatar" style={{ width: 30, height: 30, background: `${topCategory.category.color}22`, color: topCategory.category.color }}>
-                    <CategoryIcon name={topCategory.category.icon} size={15} />
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div className="row-meta">Categoria più alta</div>
-                    <div style={{ fontSize: 13, fontWeight: 600 }}>
-                      {topCategory.category.name} · {fmt(topCategory.amount)}
-                    </div>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          </Card>
-
           <Card>
             <CardHead
               title="Obiettivi"
@@ -202,8 +208,50 @@ export default function Dashboard({ onNewTransaction }: { onNewTransaction: () =
               </div>
             )}
           </Card>
+
+          <Card>
+            <CardHead title="Spese principali" sub={monthLabel(thisKey, settings.locale)} />
+            {mainCategories.length === 0 ? (
+              <p className="small">Nessuna spesa questo mese.</p>
+            ) : (
+              <div className="stack-sm" style={{ gap: 12 }}>
+                {mainCategories.map((item) => (
+                  <div key={item.category.id} className="stack-sm" style={{ gap: 6 }}>
+                    <div className="row-between">
+                      <span className="row" style={{ gap: 8 }}>
+                        <CategoryEmoji category={item.category} size={15} />
+                        <span style={{ fontSize: 13, fontWeight: 600 }}>{item.category.name}</span>
+                      </span>
+                      <span className="tiny num">{fmt(item.amount)}</span>
+                    </div>
+                    <Bar ratio={maxSpent > 0 ? item.amount / maxSpent : 0} tone="lav" label={item.category.name} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
         </div>
       </div>
+
+      <Card className="day-card">
+        <CardHead
+          title="Entrate e uscite"
+          sub="Tocca o trascina su un giorno"
+          action={
+            <Segmented
+              label="Giorni mostrati"
+              value={dayRange}
+              onChange={setDayRange}
+              options={[
+                { value: "7", label: "7 giorni" },
+                { value: "30", label: "30 giorni" },
+                { value: "90", label: "90 giorni" },
+              ]}
+            />
+          }
+        />
+        <DayChart days={dayPoints} format={(value) => fmt(value)} locale={settings.locale} />
+      </Card>
 
       <div className="grid grid-2">
         <Card>
@@ -225,15 +273,7 @@ export default function Dashboard({ onNewTransaction }: { onNewTransaction: () =
                   className="list-row"
                   onClick={() => navigate(`/transactions/${transaction.id}`)}
                 >
-                  <span
-                    className="avatar"
-                    style={{
-                      background: `${categoryOf(transaction.categoryId)?.color ?? "#8E8AA8"}20`,
-                      color: categoryOf(transaction.categoryId)?.color ?? "var(--ink-2)",
-                    }}
-                  >
-                    <CategoryIcon name={categoryOf(transaction.categoryId)?.icon ?? "bag"} size={16} />
-                  </span>
+                  <CategoryTile category={categoryOf(transaction.categoryId)} />
                   <span style={{ minWidth: 0 }}>
                     <span className="row-title">
                       <span className="truncate">{transaction.merchant}</span>
@@ -245,7 +285,7 @@ export default function Dashboard({ onNewTransaction }: { onNewTransaction: () =
                   </span>
                   <span className={`amount num ${transaction.type === "income" ? "income" : "expense"}`}>
                     {transaction.type === "income" ? "+" : "−"}
-                    {fmt(transaction.amount)}
+                    {fmt(transaction.amount, { currency: transactionCurrency(transaction, state.wallets, main) })}
                   </span>
                 </button>
               ))}
@@ -296,7 +336,7 @@ export default function Dashboard({ onNewTransaction }: { onNewTransaction: () =
                 <div key={status.budget.id} className="stack-sm" style={{ gap: 6 }}>
                   <div className="row-between">
                     <span className="row" style={{ gap: 8 }}>
-                      <span className="dot" style={{ color: status.category.color }} />
+                      <CategoryEmoji category={status.category} size={15} />
                       <span style={{ fontSize: 13, fontWeight: 550 }}>{status.category.name}</span>
                       {status.state === "over" ? <Badge tone="negative">Sopra</Badge> : status.state === "close" ? <Badge tone="warning">Vicino</Badge> : null}
                     </span>
@@ -306,7 +346,7 @@ export default function Dashboard({ onNewTransaction }: { onNewTransaction: () =
                   </div>
                   <Bar
                     ratio={status.ratio}
-                    tone={status.state === "over" ? "negative" : status.state === "close" ? "warning" : "positive"}
+                    tone={status.state === "over" ? "negative" : status.state === "close" ? "warning" : "lav"}
                     label={`Budget ${status.category.name}`}
                   />
                 </div>

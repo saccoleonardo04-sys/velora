@@ -16,6 +16,7 @@ import {
   savingsRate,
   totalsOf,
   topMerchants,
+  transactionsInCurrency,
 } from "../model";
 import { iso } from "../model";
 import { money } from "./format";
@@ -35,7 +36,7 @@ const monthKey = () => iso(monthStart()).slice(0, 7);
 const previousMonthKey = () => iso(monthStart(-1)).slice(0, 7);
 
 function fmt(state: AppState, value: number, options: { compact?: boolean; sign?: boolean } = {}) {
-  return money(value, state.settings.currency, state.settings.locale, options);
+  return money(value, state.settings.currency, options);
 }
 
 function pct(value: number) {
@@ -95,7 +96,7 @@ export function answerQuestion(question: string, state: AppState): Answer {
       return {
         title: "Importazione file",
         body:
-          "L'importazione da file CSV non è inclusa in questa versione. Le transazioni si inseriscono a mano, oppure con i dati demo. Il tracciato resta identico a quello di Cashew (data, importo, categoria, nota), quindi un export futuro potrà riusare il formato.",
+          "L'importazione da file CSV non è inclusa in questa versione. Le transazioni si inseriscono a mano, oppure con i dati demo. Il tracciato resta semplice (data, importo, categoria, nota), quindi un export futuro potrà riusare il formato.",
         facts: [],
         followUps: ["Come aggiungo una transazione?"],
         dataAvailable: false,
@@ -104,10 +105,18 @@ export function answerQuestion(question: string, state: AppState): Answer {
     return noData(state);
   }
 
+  // Answers stay in the main currency: no exchange rate is invented mixed in.
+  const scoped = transactionsInCurrency(
+    state.transactions,
+    state.wallets,
+    state.settings.currency,
+    state.settings.currency,
+  );
+
   const thisMonth = monthKey();
   const prevMonth = previousMonthKey();
-  const currentTx = inMonth(state.transactions, thisMonth);
-  const previousTx = inMonth(state.transactions, prevMonth);
+  const currentTx = inMonth(scoped, thisMonth);
+  const previousTx = inMonth(scoped, prevMonth);
   const current = totalsOf(currentTx);
   const previous = totalsOf(previousTx);
 
@@ -142,7 +151,7 @@ export function answerQuestion(question: string, state: AppState): Answer {
     const rate = savingsRate(currentTx);
     const avgRate =
       lastMonths(3)
-        .map((key) => savingsRate(inMonth(state.transactions, key)))
+        .map((key) => savingsRate(inMonth(scoped, key)))
         .filter((r) => Number.isFinite(r))[0] ?? rate;
     return {
       title: "Quanto stai risparmiando",
@@ -168,7 +177,7 @@ export function answerQuestion(question: string, state: AppState): Answer {
 
   // Budgets
   if (q.includes("budget") || q.includes("limite")) {
-    const statuses = budgetStatuses(state.budgets, state.transactions, state.categories);
+    const statuses = budgetStatuses(state.budgets, scoped, state.categories);
     if (statuses.length === 0) {
       return {
         title: "Nessun budget impostato",
@@ -225,7 +234,7 @@ export function answerQuestion(question: string, state: AppState): Answer {
 
   // Forecast
   if (q.includes("prevision") || q.includes("forecast") || q.includes("prossim")) {
-    const series = monthlySeries(state.transactions, 6);
+    const series = monthlySeries(scoped, 6);
     const base = series.filter((p) => p.expenses > 0).map((p) => p.expenses);
     const forecast = linearForecast(base);
     return {
@@ -247,6 +256,7 @@ export function answerQuestion(question: string, state: AppState): Answer {
   // Top categories
   if (
     q.includes("dove") ||
+    q.includes("categor") ||
     q.includes("categor") ||
     q.includes("di piu") ||
     q.includes("più") ||
@@ -290,7 +300,7 @@ export function answerQuestion(question: string, state: AppState): Answer {
   }
 
   if (q.includes("saldo") || q.includes("balance") || q.includes("patrimon")) {
-    const all = totalsOf(state.transactions);
+    const all = totalsOf(scoped);
     return {
       title: "Saldo ricavato dalle transazioni",
       body: "VELORA non è collegata a conti bancari: il saldo è la somma di tutte le transazioni salvate in questo browser.",

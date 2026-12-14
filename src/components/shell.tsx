@@ -1,22 +1,36 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Icon, VeloraIcon } from "./icons";
-import { Badge, Button, Dialog, IconButton } from "./ui";
+import { Icon, VeloraMark } from "./icons";
+import { Badge, Button, Card, Dialog, IconButton } from "./ui";
 import { Link, useRouter } from "../router";
 import { useVelora } from "../store";
 import { monthLabel } from "../lib/format";
 
-type NavItem = { to: string; label: string; short: string; icon: "home" | "list" | "pie" | "wallet" | "target" | "sparkles" };
+type IconName = React.ComponentProps<typeof Icon>["name"];
 
-const PRIMARY: NavItem[] = [
+type NavItem = { to: string; label: string; short: string; icon: IconName };
+
+/** Five places. Everything else lives under "Altro". */
+const SECTIONS: NavItem[] = [
   { to: "/", label: "Panoramica", short: "Home", icon: "home" },
-  { to: "/transactions", label: "Transazioni", short: "Movimenti", icon: "list" },
-  { to: "/analytics", label: "Analisi", short: "Analisi", icon: "pie" },
-  { to: "/budgets", label: "Budget", short: "Budget", icon: "wallet" },
-  { to: "/goals", label: "Obiettivi", short: "Obiettivi", icon: "target" },
-  { to: "/assistant", label: "Assistente", short: "Assist.", icon: "sparkles" },
+  { to: "/wallets", label: "Portafogli", short: "Portafogli", icon: "wallet" },
+  { to: "/transactions", label: "Movimenti", short: "Movimenti", icon: "list" },
+  { to: "/budgets", label: "Budget", short: "Budget", icon: "pie" },
+  { to: "/more", label: "Altro", short: "Altro", icon: "grid" },
 ];
 
-const isActive = (path: string, to: string) => (to === "/" ? path === "/" : path.startsWith(to));
+const SECONDARY: NavItem[] = [
+  { to: "/analytics", label: "Analisi", short: "Analisi", icon: "trend" },
+  { to: "/goals", label: "Obiettivi", short: "Obiettivi", icon: "target" },
+  { to: "/assistant", label: "Assistente", short: "Assistente", icon: "sparkles" },
+  { to: "/help", label: "Aiuto", short: "Aiuto", icon: "info" },
+];
+
+const UNDER_MORE = ["/more", "/analytics", "/goals", "/assistant", "/help", "/notifications", "/settings", "/profile"];
+
+const isActive = (path: string, to: string) => {
+  if (to === "/more") return UNDER_MORE.some((entry) => path.startsWith(entry));
+  return to === "/" ? path === "/" : path.startsWith(to);
+};
 
 export function Sidebar() {
   const { path } = useRouter();
@@ -26,33 +40,23 @@ export function Sidebar() {
   return (
     <aside className="sidebar" aria-label="Navigazione principale">
       <Link to="/" className="brand" aria-label="VELORA, panoramica">
-        <VeloraIcon size={42} />
+        <VeloraMark size={42} />
         <div>
           <div className="brand-name">Velora</div>
-          <div className="brand-tag">Your clarity.</div>
+          <div className="brand-tag">Sul tuo telefono</div>
         </div>
       </Link>
 
       <nav className="nav">
-        {PRIMARY.slice(0, 4).map((item) => (
-          <Link
-            key={item.to}
-            to={item.to}
-            className="nav-item"
-            aria-current={isActive(path, item.to) ? "page" : undefined}
-          >
+        {SECTIONS.filter((item) => item.to !== "/more").map((item) => (
+          <Link key={item.to} to={item.to} className="nav-item" aria-current={isActive(path, item.to) ? "page" : undefined}>
             <Icon name={item.icon} className="nav-icon" />
             {item.label}
           </Link>
         ))}
         <span className="nav-sep" aria-hidden="true" />
-        {PRIMARY.slice(4).map((item) => (
-          <Link
-            key={item.to}
-            to={item.to}
-            className="nav-item"
-            aria-current={isActive(path, item.to) ? "page" : undefined}
-          >
+        {SECONDARY.map((item) => (
+          <Link key={item.to} to={item.to} className="nav-item" aria-current={isActive(path, item.to) ? "page" : undefined}>
             <Icon name={item.icon} className="nav-icon" />
             {item.label}
           </Link>
@@ -64,11 +68,7 @@ export function Sidebar() {
           <Icon name="lock" size={13} />
           <span>Dati solo su questo browser</span>
         </div>
-        <Link
-          to="/notifications"
-          className="nav-item"
-          aria-current={isActive(path, "/notifications") ? "page" : undefined}
-        >
+        <Link to="/notifications" className="nav-item" aria-current={isActive(path, "/notifications") ? "page" : undefined}>
           <Icon name="bell" className="nav-icon" />
           Notifiche
           {unread > 0 ? <span className="nav-badge">{unread}</span> : null}
@@ -103,23 +103,27 @@ export function TopBar({ onNewTransaction }: { onNewTransaction: () => void }) {
   return (
     <>
       <header className="topbar">
-        <Link to="/" className="mobile-only row" style={{ gap: 8 }} aria-label="VELORA home">
-          <VeloraIcon size={30} />
-          <span style={{ fontSize: 14, fontWeight: 650, letterSpacing: "0.22em" }}>VELORA</span>
+        <Link to="/" className="mobile-only row" style={{ gap: 9 }} aria-label="VELORA home">
+          <VeloraMark size={26} />
+          <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: "0.2em" }}>VELORA</span>
         </Link>
 
-        <button type="button" className="btn btn-ghost desktop-only" style={{ flex: 1, justifyContent: "flex-start", maxWidth: 380 }} onClick={() => setSearchOpen(true)}>
+        <button
+          type="button"
+          className="btn btn-ghost desktop-only"
+          style={{ flex: 1, justifyContent: "flex-start", maxWidth: 340, height: 38, background: "var(--surface-2)", borderColor: "transparent" }}
+          onClick={() => setSearchOpen(true)}
+        >
           <Icon name="search" size={16} />
-          <span style={{ color: "var(--ink-3)" }}>Cerca ovunque</span>
-          <span className="mono" style={{ marginLeft: "auto", color: "var(--ink-4)", fontSize: 11 }}>⌘K</span>
+          <span style={{ color: "var(--ink-3)", fontWeight: 500 }}>Cerca</span>
+          <span className="mono" style={{ marginLeft: "auto", color: "var(--ink-4)", fontSize: 11 }}>
+            ⌘K
+          </span>
         </button>
 
-        <div className="row" style={{ marginLeft: "auto", gap: 8 }}>
+        <div className="row" style={{ marginLeft: "auto", gap: 4 }}>
           <IconButton label="Cerca" className="mobile-only" bare onClick={() => setSearchOpen(true)}>
             <Icon name="search" size={19} />
-          </IconButton>
-          <IconButton label="Nuova transazione" className="mobile-only" bare onClick={onNewTransaction}>
-            <Icon name="plus" size={20} />
           </IconButton>
           <Button
             variant="primary"
@@ -128,7 +132,7 @@ export function TopBar({ onNewTransaction }: { onNewTransaction: () => void }) {
             icon={<Icon name="plus" size={16} />}
             onClick={onNewTransaction}
           >
-            Nuova transazione
+            Nuova spesa
           </Button>
           <IconButton label={`Notifiche${unread ? `, ${unread} non lette` : ""}`} bare onClick={() => navigate("/notifications")}>
             <span style={{ position: "relative", display: "flex" }}>
@@ -137,24 +141,28 @@ export function TopBar({ onNewTransaction }: { onNewTransaction: () => void }) {
                 <span
                   style={{
                     position: "absolute",
-                    top: -2,
+                    top: -1,
                     right: -3,
                     width: 7,
                     height: 7,
                     borderRadius: "50%",
-                    background: "var(--blue)",
+                    background: "var(--accent)",
                   }}
                 />
               ) : null}
             </span>
           </IconButton>
-          <Link to="/settings" aria-label="Profilo e impostazioni" className="avatar round" style={{ width: 34, height: 34, fontSize: 12 }}>
-            {state.settings.name
-              .split(" ")
-              .map((w) => w[0])
-              .join("")
-              .slice(0, 2)
-              .toUpperCase() || "V"}
+          <Link to="/profile" aria-label="Profilo" className="avatar round avatar-link" style={{ marginLeft: 4 }}>
+            {state.settings.avatar ? (
+              <img src={state.settings.avatar} alt="" width={32} height={32} />
+            ) : (
+              state.settings.name
+                .split(" ")
+                .map((w) => w[0])
+                .join("")
+                .slice(0, 2)
+                .toUpperCase() || "V"
+            )}
           </Link>
         </div>
       </header>
@@ -163,18 +171,86 @@ export function TopBar({ onNewTransaction }: { onNewTransaction: () => void }) {
   );
 }
 
+/** Floating glass bar. The active pill slides with a spring, not a linear move. */
 export function BottomNav() {
   const { path } = useRouter();
-  const items = PRIMARY.filter((item) => ["/", "/transactions", "/analytics", "/budgets", "/assistant"].includes(item.to));
+  const index = Math.max(
+    0,
+    SECTIONS.findIndex((item) => isActive(path, item.to)),
+  );
+  const style = { "--count": SECTIONS.length, "--active": index } as React.CSSProperties;
+
   return (
-    <nav className="bottom-nav" aria-label="Navigazione principale">
-      {items.map((item) => (
-        <Link key={item.to} to={item.to} className="bottom-item" aria-current={isActive(path, item.to) ? "page" : undefined}>
-          <Icon name={item.icon} size={21} className="nav-icon" />
-          {item.short}
-        </Link>
-      ))}
+    <nav className="bottom-nav" aria-label="Sezioni">
+      <div className="bottom-track" style={style}>
+        <span className="bottom-pill" aria-hidden="true" />
+        {SECTIONS.map((item) => (
+          <Link key={item.to} to={item.to} className="bottom-item" aria-current={isActive(path, item.to) ? "page" : undefined}>
+            <Icon name={item.icon} size={20} className="nav-icon" />
+            {item.short}
+          </Link>
+        ))}
+      </div>
     </nav>
+  );
+}
+
+/* ---------------------------- more ---------------------------- */
+
+export function MorePage({ onNewTransaction }: { onNewTransaction: () => void }) {
+  const { path } = useRouter();
+  const { state } = useVelora();
+  const unread = state.notifications.filter((n) => !n.read).length;
+
+  const rows: { to: string; label: string; meta: string; icon: IconName }[] = [
+    { to: "/profile", label: "Profilo", meta: state.settings.name || "Nome, foto e accesso", icon: "user" },
+    { to: "/analytics", label: "Analisi", meta: "Dove vanno i soldi, mese per mese", icon: "trend" },
+    { to: "/goals", label: "Obiettivi", meta: `${state.goals.length} attivi`, icon: "target" },
+    { to: "/assistant", label: "Assistente", meta: "Domande sui tuoi numeri", icon: "sparkles" },
+    { to: "/notifications", label: "Notifiche", meta: unread > 0 ? `${unread} da leggere` : "Nessuna nuova", icon: "bell" },
+    { to: "/help", label: "Aiuto", meta: "Domande frequenti e ricerca", icon: "info" },
+    { to: "/settings", label: "Impostazioni", meta: state.settings.name || "Profilo e tema", icon: "settings" },
+  ];
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div className="page-title">
+          <h1 className="h1">Altro</h1>
+        </div>
+      </header>
+
+      <Card className="card-tight">
+        <div className="more-list">
+          {rows.map((row) => (
+            <Link key={row.to} to={row.to} className="more-row" aria-current={isActive(path, row.to) ? "page" : undefined}>
+              <span className="more-icon">
+                <Icon name={row.icon} size={18} />
+              </span>
+              <span>
+                {row.label}
+                <span className="more-meta">{row.meta}</span>
+              </span>
+              <span className="more-chevron">
+                <Icon name="chevron-right" size={16} />
+              </span>
+            </Link>
+          ))}
+        </div>
+      </Card>
+
+      <Card className="card-tight">
+        <div className="row-between">
+          <div>
+            <div className="card-title">Aggiungi una spesa</div>
+            <div className="card-sub">Due tocchi: importo, categoria, fatto.</div>
+          </div>
+          <Button variant="primary" size="sm" icon={<Icon name="plus" size={15} />} onClick={onNewTransaction}>
+            Aggiungi
+          </Button>
+        </div>
+      </Card>
+    </div>
   );
 }
 
@@ -183,7 +259,7 @@ export function BottomNav() {
 type SearchResult = { id: string; title: string; meta: string; to: string; kind: string };
 
 export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { state, fmt } = useVelora();
+  const { state, fmt, currencyOf } = useVelora();
   const { navigate } = useRouter();
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
@@ -200,7 +276,7 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
         out.push({
           id: t.id,
           title: t.merchant,
-          meta: `${catName(t.categoryId)} · ${t.date} · ${fmt(t.amount)}`,
+          meta: `${catName(t.categoryId)} · ${t.date} · ${fmt(t.amount, { currency: currencyOf(t) })}`,
           to: `/transactions/${t.id}`,
           kind: t.type === "income" ? "Entrata" : "Spesa",
         });
@@ -214,7 +290,13 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
     }
     for (const g of state.goals) {
       if (g.name.toLowerCase().includes(q)) {
-        out.push({ id: g.id, title: g.name, meta: `Obiettivo · ${fmt(g.saved)} di ${fmt(g.target)}`, to: "/goals", kind: "Obiettivo" });
+        out.push({
+          id: g.id,
+          title: g.name,
+          meta: `Obiettivo · ${fmt(g.saved)} di ${fmt(g.target)}`,
+          to: "/goals",
+          kind: "Obiettivo",
+        });
       }
     }
     for (const b of state.budgets) {
@@ -237,19 +319,18 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
   };
 
   return (
-    <Dialog open={open} onClose={onClose} title="Cerca in VELORA" description="Transazioni, categorie, budget e obiettivi." wide>
+    <Dialog open={open} onClose={onClose} title="Cerca" wide>
       <div className="field">
         <label className="sr-only" htmlFor="global-search">
           Cerca
         </label>
         <div style={{ position: "relative" }}>
-          <Icon name="search" size={17} className="nav-icon" />
           <input
             id="global-search"
             ref={inputRef}
             className="input"
             style={{ paddingLeft: 38 }}
-            placeholder="Es. Esselunga, viaggio, abbonamenti…"
+            placeholder="Esselunga, viaggio, abbonamenti…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -265,14 +346,11 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
             }}
             autoComplete="off"
           />
-          <span style={{ position: "absolute", left: 12, top: 12, display: "none" }}>
-            <Icon name="search" />
-          </span>
         </div>
       </div>
 
       {query.trim() === "" ? (
-        <p className="small">Scrivi almeno una lettera. La ricerca guarda solo i dati salvati in questo browser.</p>
+        <p className="small">Scrivi una parola. La ricerca guarda solo i dati salvati in questo browser.</p>
       ) : results.length === 0 ? (
         <p className="small">Nessun risultato per “{query}”.</p>
       ) : (
@@ -289,7 +367,10 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
               onClick={() => go(result)}
             >
               <span className="avatar">
-                <Icon name={result.kind === "Obiettivo" ? "target" : result.kind === "Budget" ? "wallet" : result.kind === "Categoria" ? "grid" : "list"} size={16} />
+                <Icon
+                  name={result.kind === "Obiettivo" ? "target" : result.kind === "Budget" ? "wallet" : result.kind === "Categoria" ? "grid" : "list"}
+                  size={16}
+                />
               </span>
               <span>
                 <span className="row-title">{result.title}</span>
@@ -316,9 +397,8 @@ export function NotificationsPage() {
     <div className="page">
       <header className="page-head">
         <div className="page-title">
-          <span className="eyebrow">Centro notifiche</span>
           <h1 className="h1">Notifiche</h1>
-          <p className="body">Avvisi generati dai tuoi dati: budget, obiettivi e variazioni.</p>
+          <p className="body">Avvisi dai tuoi dati: budget, obiettivi e variazioni.</p>
         </div>
         <div className="row">
           <Button variant="ghost" size="sm" onClick={markAllRead} disabled={unread === 0}>
@@ -348,7 +428,10 @@ export function NotificationsPage() {
                   onClick={() => markRead(n.id)}
                 >
                   <span className="avatar">
-                    <Icon name={n.kind === "budget" ? "wallet" : n.kind === "goal" ? "target" : n.kind === "system" ? "info" : "sparkles"} size={16} />
+                    <Icon
+                      name={n.kind === "budget" ? "wallet" : n.kind === "goal" ? "target" : n.kind === "system" ? "info" : "sparkles"}
+                      size={16}
+                    />
                   </span>
                   <span>
                     <span className="row-title">{n.title}</span>
@@ -357,8 +440,13 @@ export function NotificationsPage() {
                     </span>
                   </span>
                   <span className="row" style={{ gap: 8 }}>
-                    <span className="tiny">{new Date(n.createdAt).toLocaleDateString(state.settings.locale === "it" ? "it-IT" : "en-US", { day: "numeric", month: "short" })}</span>
-                    {!n.read ? <span className="dot" style={{ color: "var(--blue)" }} /> : null}
+                    <span className="tiny">
+                      {new Date(n.createdAt).toLocaleDateString(state.settings.locale === "it" ? "it-IT" : "en-US", {
+                        day: "numeric",
+                        month: "short",
+                      })}
+                    </span>
+                    {!n.read ? <span className="dot" style={{ color: "var(--accent)" }} /> : null}
                   </span>
                 </button>
               ))}
@@ -398,9 +486,7 @@ export function NotificationsPage() {
               </label>
             ))}
           </div>
-          <p className="tiny">
-            Gli avvisi restano nel browser. VELORA non invia email, push o messaggi a servizi esterni.
-          </p>
+          <p className="tiny">Gli avvisi restano nel browser. VELORA non invia email, push o messaggi a servizi esterni.</p>
         </section>
       </div>
     </div>

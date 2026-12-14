@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Badge, Button, Card, CardHead, EmptyState, PageHead, Segmented } from "../components/ui";
-import { CategoryIcon, Icon } from "../components/icons";
+import { Icon } from "../components/icons";
+import { CategoryTile } from "../components/category";
 import { AreaChart, BarChart, Donut } from "../components/charts";
 import { useRouter } from "../router";
 import { useVelora } from "../store";
@@ -16,6 +17,7 @@ import {
   savingsRate,
   totalsOf,
   topMerchants,
+  transactionsInCurrency,
   weeklySpend,
 } from "../model";
 import { monthLabel, shortDate } from "../lib/format";
@@ -26,7 +28,12 @@ export default function Analytics() {
   const { state, fmt } = useVelora();
   const { navigate } = useRouter();
   const [range, setRange] = useState<Range>("quarter");
-  const { transactions, categories, settings } = state;
+  const { categories, settings } = state;
+  // One currency per chart: the main one. Nothing is converted.
+  const transactions = useMemo(
+    () => transactionsInCurrency(state.transactions, state.wallets, settings.currency, settings.currency),
+    [state.transactions, state.wallets, settings.currency],
+  );
 
   const from = useMemo(() => {
     if (range === "month") return iso(monthStart());
@@ -59,9 +66,8 @@ export default function Analytics() {
   return (
     <div className="page">
       <PageHead
-        eyebrow="Analisi"
         title="Dove va il denaro"
-        sub="Ogni numero qui nasce dalle transazioni salvate. Nessun dato esterno, nessuna stima nascosta."
+        sub={`Solo movimenti in ${settings.currency}`}
         actions={
           <Segmented
             label="Periodo di analisi"
@@ -221,9 +227,7 @@ export default function Analytics() {
                     className="list-row"
                     onClick={() => navigate(`/transactions?category=${slice.category.id}`)}
                   >
-                    <span className="avatar" style={{ background: `${slice.category.color}20`, color: slice.category.color }}>
-                      <CategoryIcon name={slice.category.icon} size={15} />
-                    </span>
+                    <CategoryTile category={slice.category} size={34} />
                     <span>
                       <span className="row-title">{slice.category.name}</span>
                       <span className="row-meta" style={{ display: "block" }}>

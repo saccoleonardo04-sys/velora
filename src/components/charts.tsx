@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { dayLabel, shortDate, type Locale } from "../lib/format";
 
 /* ---------------------------- helpers ---------------------------- */
 
@@ -309,6 +310,143 @@ export function Ring({
       </svg>
       <div style={{ position: "absolute", inset: 0, display: "grid", placeContent: "center" }}>
         {children ?? <span style={{ fontSize: 11, fontWeight: 600 }}>{Math.round(clamped * 100)}%</span>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------- days: touch and drag ---------------------------- */
+
+export type DayDatum = { date: string; income: number; expenses: number; net: number };
+
+/** Income and expenses day by day. Touch, drag or hover a day to read it.
+ *  A tap outside, Escape or leaving with the mouse goes back to the overview. */
+export function DayChart({
+  days,
+  format,
+  locale,
+  height = 132,
+}: {
+  days: DayDatum[];
+  format: (value: number) => string;
+  locale: Locale;
+  height?: number;
+}) {
+  const [index, setIndex] = useState<number | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  const pick = (clientX: number) => {
+    const el = ref.current;
+    if (!el || days.length === 0) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0) return;
+    const ratio = (clientX - rect.left) / rect.width;
+    const next = Math.max(0, Math.min(days.length - 1, Math.floor(ratio * days.length)));
+    setIndex(next);
+  };
+
+  // A tap outside the chart, or Escape, goes back to the overview.
+  useEffect(() => {
+    if (index === null) return;
+    const onDown = (event: PointerEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setIndex(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIndex(null);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [index]);
+
+  const max = Math.max(...days.map((d) => Math.max(d.income, d.expenses)), 1);
+  const active = index !== null ? days[index] : null;
+  const quiet = active ? active.income === 0 && active.expenses === 0 : false;
+
+  return (
+    <div className="day-chart-wrap">
+      <div className={`day-readout ${active ? "is-active" : ""}`} key={active ? active.date : "overview"}>
+        {active ? (
+          <>
+            <div className="row-between" style={{ alignItems: "baseline" }}>
+              <span className="day-readout-date">{dayLabel(active.date, locale)}</span>
+              {quiet ? (
+                <span className="tiny">Nessun movimento</span>
+              ) : (
+                <span className="tiny num" style={{ color: active.net >= 0 ? "var(--positive)" : "var(--negative)" }}>
+                  Saldo {format(active.net)}
+                </span>
+              )}
+            </div>
+            {quiet ? null : (
+              <div className="day-readout-values">
+                <span>
+                  <span className="tiny">Entrate</span>
+                  <span className="num" style={{ color: "var(--positive)" }}>
+                    {format(active.income)}
+                  </span>
+                </span>
+                <span>
+                  <span className="tiny">Uscite</span>
+                  <span className="num">{format(active.expenses)}</span>
+                </span>
+              </div>
+            )}
+          </>
+        ) : (
+          <span className="tiny">Tocca un giorno per vedere entrate, uscite e saldo.</span>
+        )}
+      </div>
+
+      <div
+        ref={ref}
+        className={`day-chart ${dragging ? "is-dragging" : ""}`}
+        style={{ height }}
+        role="img"
+        aria-label="Entrate e uscite giorno per giorno"
+        onPointerDown={(event) => {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setDragging(true);
+          pick(event.clientX);
+        }}
+        onPointerMove={(event) => {
+          if (dragging) pick(event.clientX);
+          else if (event.pointerType === "mouse") pick(event.clientX);
+        }}
+        onPointerUp={() => setDragging(false)}
+        onPointerCancel={() => setDragging(false)}
+        onPointerLeave={(event) => {
+          if (!dragging && event.pointerType === "mouse") setIndex(null);
+        }}
+      >
+        <div className="day-bars">
+          {days.map((d, i) => (
+            <div key={d.date} className={`day-col ${i === index ? "is-active" : ""}`}>
+              <span className="day-bar income" style={{ height: `${(d.income / max) * 100}%` }} />
+              <span className="day-bar expense" style={{ height: `${(d.expenses / max) * 100}%` }} />
+            </div>
+          ))}
+        </div>
+        {index !== null ? (
+          <span className="day-guide" style={{ left: `${((index + 0.5) / days.length) * 100}%` }} />
+        ) : null}
+      </div>
+
+      <div className="row-between" style={{ marginTop: 8 }}>
+        <span className="tiny">{days.length ? shortDate(days[0].date, locale) : ""}</span>
+        <span className="legend">
+          <span className="legend-item">
+            <span className="legend-swatch" style={{ background: "var(--positive)" }} /> Entrate
+          </span>
+          <span className="legend-item">
+            <span className="legend-swatch" style={{ background: "var(--ink)" }} /> Uscite
+          </span>
+        </span>
+        <span className="tiny">{days.length ? shortDate(days[days.length - 1].date, locale) : ""}</span>
       </div>
     </div>
   );

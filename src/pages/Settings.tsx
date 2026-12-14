@@ -1,62 +1,133 @@
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import { Badge, Button, Card, CardHead, Dialog, Field, PageHead, Segmented, Toggle } from "../components/ui";
 import { Icon } from "../components/icons";
+import { CategoryTile, EditCategoryEmojiDialog, NewCategoryDialog } from "../components/category";
+import { BackupCard } from "../components/backup";
+import { Link } from "../router";
 import { useVelora } from "../store";
-import type { Currency, Locale } from "../lib/format";
+import { CURRENCIES, currencyLabel, type Currency, type Locale } from "../lib/format";
+import type { Category, TxnType } from "../model";
 
 export default function Settings() {
-  const { state, setSettings, exportData, importData, clearDemo, loadDemo, resetAll, toast } = useVelora();
+  const { state, setSettings, clearDemo, loadDemo, resetAll, deleteCategory, toast, signOut } = useVelora();
   const { settings } = state;
-  const fileRef = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmOut, setConfirmOut] = useState(false);
+  const initials =
+    settings.name
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((word) => word[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "V";
+  const [newCategory, setNewCategory] = useState<TxnType | null>(null);
+  const [emojiFor, setEmojiFor] = useState<Category | null>(null);
 
   const demoCount = state.transactions.filter((t) => t.demo).length;
+  const isUsed = (id: string) =>
+    state.transactions.some((transaction) => transaction.categoryId === id) ||
+    state.budgets.some((budget) => budget.categoryId === id);
 
   return (
     <div className="page">
       <PageHead
-        eyebrow="Impostazioni"
         title="Profilo e preferenze"
-        sub="Ogni scelta è salvata in questo browser. Non esiste un account VELORA da gestire."
+        sub="Ogni scelta resta in questo browser. Nessun account."
       />
+
+      <Card>
+        <CardHead title="Categorie" sub="Tocca un'emoji per cambiarla" />
+        <div className="row wrap" style={{ gap: 8 }}>
+          <Button variant="ghost" size="sm" icon={<Icon name="plus" size={15} />} onClick={() => setNewCategory("expense")}>
+            Categoria di spesa
+          </Button>
+          <Button variant="ghost" size="sm" icon={<Icon name="plus" size={15} />} onClick={() => setNewCategory("income")}>
+            Categoria di entrata
+          </Button>
+        </div>
+
+        {(["expense", "income"] as TxnType[]).map((kind) => (
+          <div key={kind} className="stack-sm" style={{ gap: 6 }}>
+            <span className="eyebrow">{kind === "expense" ? "Spese" : "Entrate"}</span>
+            <div className="list">
+              {state.categories
+                .filter((category) => category.kind === kind)
+                .map((category) => {
+                  const used = isUsed(category.id);
+                  return (
+                    <div key={category.id} className="list-row" style={{ gridTemplateColumns: "38px minmax(0,1fr) auto" }}>
+                      <button
+                        type="button"
+                        className="cat-emoji-btn"
+                        aria-label={`Cambia emoji di ${category.name}`}
+                        onClick={() => setEmojiFor(category)}
+                      >
+                        <CategoryTile category={category} />
+                      </button>
+                      <span>
+                        <span className="row-title">{category.name}</span>
+                        <span className="row-meta" style={{ display: "block" }}>
+                          {category.custom ? (used ? "Tua · in uso" : "Tua · mai usata") : "Pronta"}
+                        </span>
+                      </span>
+                      {category.custom ? (
+                        <button
+                          type="button"
+                          className="icon-btn bare"
+                          aria-label={`Elimina ${category.name}`}
+                          disabled={used}
+                          onClick={() => {
+                            const ok = deleteCategory(category.id);
+                            toast(ok ? "Categoria eliminata" : "Categoria in uso: non si può eliminare", ok ? "success" : "error");
+                          }}
+                        >
+                          <Icon name="trash" size={16} />
+                        </button>
+                      ) : (
+                        <span className="tiny">Cambia</span>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        ))}
+      </Card>
+
+      <Card>
+        <CardHead title="Report PDF" sub="Un riepilogo da stampare o salvare" />
+        <p className="small">
+          Scegli periodo e portafogli. Il report è in formato A4, con i totali per categoria e i movimenti mese per mese.
+        </p>
+        <Link to="/report" className="btn btn-ghost btn-sm">
+          <Icon name="download" size={15} /> Apri il report
+        </Link>
+      </Card>
 
       <div className="grid grid-2">
         <Card>
-          <CardHead title="Profilo" sub="Solo per i saluti e per i tuoi dati" />
+          <CardHead title="Profilo" sub="Nome, foto e accesso" />
           <div className="row" style={{ gap: 14 }}>
-            <span className="avatar round" style={{ width: 54, height: 54, fontSize: 16, background: "var(--lavender-soft)", color: "var(--lavender-ink)" }}>
-              {settings.name
-                .split(" ")
-                .map((word) => word[0])
-                .join("")
-                .slice(0, 2)
-                .toUpperCase() || "V"}
+            <span className="avatar round avatar-link" style={{ width: 54, height: 54, fontSize: 16 }}>
+              {settings.avatar ? (
+                <img src={settings.avatar} alt="" width={54} height={54} />
+              ) : (
+                initials
+              )}
             </span>
-            <div style={{ flex: 1 }}>
-              <Field label="Nome" htmlFor="settings-name">
-                <input
-                  id="settings-name"
-                  className="input"
-                  value={settings.name}
-                  onChange={(event) => setSettings({ name: event.target.value })}
-                  placeholder="Il tuo nome"
-                />
-              </Field>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="h4" style={{ fontSize: 17 }}>{settings.name || "Senza nome"}</div>
+              <div className="small truncate">{settings.email || "Nessuna email"}</div>
             </div>
+            <Link to="/profile" className="btn btn-ghost btn-sm">
+              Apri
+            </Link>
           </div>
-          <Field label="Email (facoltativa)" htmlFor="settings-email" hint="Non viene inviata a nessun servizio. Serve solo come promemoria per te.">
-            <input
-              id="settings-email"
-              className="input"
-              type="email"
-              value={settings.email}
-              onChange={(event) => setSettings({ email: event.target.value })}
-              placeholder="nome@esempio.it"
-            />
-          </Field>
           <div className="row" style={{ gap: 8 }}>
             <Badge tone="positive" dot>
-              Nessun account
+              Dati sul telefono
             </Badge>
             <Badge>Nessun tracciamento</Badge>
           </div>
@@ -81,16 +152,22 @@ export default function Settings() {
             onChange={(next) => setSettings({ compactNumbers: next })}
           />
           <div className="grid grid-2">
-            <Field label="Valuta" htmlFor="settings-currency">
+            <Field
+              label="Valuta principale"
+              htmlFor="settings-currency"
+              hint={`Totale, budget e analisi usano ${settings.currency}. Gli altri portafogli restano nella loro valuta.`}
+            >
               <select
                 id="settings-currency"
                 className="select"
                 value={settings.currency}
                 onChange={(event) => setSettings({ currency: event.target.value as Currency })}
               >
-                <option value="EUR">Euro (€)</option>
-                <option value="USD">Dollaro ($)</option>
-                <option value="GBP">Sterlina (£)</option>
+                {CURRENCIES.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {currencyLabel(item.code)} — {item.name}
+                  </option>
+                ))}
               </select>
             </Field>
             <Field label="Formato numeri e date" htmlFor="settings-locale">
@@ -105,6 +182,8 @@ export default function Settings() {
               </select>
             </Field>
           </div>
+          <p className="tiny">Cambiare valuta principale non converte nulla: i portafogli tengono la loro valuta e il totale mostra solo quelli in {settings.currency}.</p>
+
           <Field label="Inizio settimana" htmlFor="settings-week">
             <select
               id="settings-week"
@@ -165,27 +244,14 @@ export default function Settings() {
               </span>
             </div>
           </div>
-          <div className="row wrap" style={{ gap: 6 }}>
-            <Button variant="ghost" size="sm" icon={<Icon name="download" size={14} />} onClick={exportData}>
-              Esporta dati (JSON)
+          <div className="row-between" style={{ padding: "12px 0", borderTop: "1px solid var(--line)" }}>
+            <div>
+              <div className="h4">Accesso</div>
+              <div className="small">{state.account?.email ?? "Nessun accesso"} · password salvata qui</div>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setConfirmOut(true)}>
+              Esci
             </Button>
-            <Button variant="ghost" size="sm" icon={<Icon name="download" size={14} />} onClick={() => fileRef.current?.click()}>
-              Importa backup
-            </Button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="application/json"
-              className="sr-only"
-              onChange={async (event) => {
-                const file = event.target.files?.[0];
-                if (!file) return;
-                const text = await file.text();
-                const ok = importData(text);
-                toast(ok ? "Backup importato" : "File non valido: serve un export VELORA", ok ? "success" : "error");
-                event.target.value = "";
-              }}
-            />
           </div>
         </Card>
 
@@ -226,6 +292,8 @@ export default function Settings() {
           </div>
         </Card>
 
+        <BackupCard />
+
         <Card>
           <CardHead title="VELORA è gratuita" sub="Nessun piano, nessun limite" />
           <div className="stack-sm">
@@ -243,9 +311,16 @@ export default function Settings() {
             ))}
           </div>
           <p className="tiny">
-            Versione 1.0.0 · Stack: React, TypeScript, Vite. Nessuna dipendenza a pagamento. Dati in locale. Sostituisce Cashew con un marchio nuovo.
+            Versione 1.0.0 · Stack: React, TypeScript, Vite. Nessuna dipendenza a pagamento. Dati in locale.
           </p>
         </Card>
+      </div>
+
+      <div className="legal-links settings-links">
+        <Link to="/privacy">Privacy</Link>
+        <Link to="/termini">Termini</Link>
+        <Link to="/contatti">Contatti</Link>
+        <a href={`mailto:veloraitalia@proton.me?subject=${encodeURIComponent("Velora")}`}>veloraitalia@proton.me</a>
       </div>
 
       <Dialog
@@ -270,6 +345,45 @@ export default function Settings() {
             </Button>
           </>
         }
+      />
+
+      <Dialog
+        open={confirmOut}
+        onClose={() => setConfirmOut(false)}
+        title="Uscire dall'accesso?"
+        description="I dati restano su questo telefono. Per rientrare serve la password."
+        footer={
+          <>
+            <Button variant="quiet" onClick={() => setConfirmOut(false)}>
+              Annulla
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setConfirmOut(false);
+                signOut();
+              }}
+            >
+              Esci
+            </Button>
+          </>
+        }
+      >
+        <p className="small">
+          Movimenti, portafogli e profilo non vengono cancellati. La password non si può recuperare: senza quella non si rientra.
+        </p>
+      </Dialog>
+
+      <NewCategoryDialog
+        open={newCategory !== null}
+        onClose={() => setNewCategory(null)}
+        kind={newCategory ?? "expense"}
+      />
+
+      <EditCategoryEmojiDialog
+        category={emojiFor ?? undefined}
+        open={emojiFor !== null}
+        onClose={() => setEmojiFor(null)}
       />
     </div>
   );

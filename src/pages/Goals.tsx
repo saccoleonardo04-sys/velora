@@ -56,9 +56,7 @@ export default function Goals() {
   return (
     <div className="page">
       <PageHead
-        eyebrow="Pianificazione"
         title="Obiettivi"
-        sub="Un traguardo, una data, un ritmo. Il progresso è la somma dei versamenti che registri."
         actions={
           <Button variant="primary" size="sm" icon={<Icon name="plus" size={15} />} onClick={() => setEditorOpen(true)}>
             Nuovo obiettivo
@@ -135,7 +133,7 @@ export default function Goals() {
                 </Badge>
               </div>
 
-              <Bar ratio={status.ratio} tone={status.onTrack ? "positive" : "warning"} label={`Avanzamento ${status.goal.name}`} />
+                              <Bar ratio={status.ratio} tone={status.onTrack ? "lav" : "warning"} label={`Avanzamento ${status.goal.name}`} />
 
               <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
                 {MILESTONES.map((step) => (
@@ -168,7 +166,7 @@ export default function Goals() {
                   </div>
                 </div>
                 <div>
-                  <div className="metric-label">Data obiettivo</div>
+                  <div className="metric-label">Data dell'obiettivo</div>
                   <div style={{ fontWeight: 600 }}>{shortDate(status.goal.targetDate, state.settings.locale)}</div>
                 </div>
                 <div>
@@ -235,7 +233,7 @@ export default function Goals() {
             </Field>
           </div>
           <div className="grid grid-2">
-            <Field label="Data obiettivo" htmlFor="goal-date">
+            <Field label="Data dell'obiettivo" htmlFor="goal-date">
               <input id="goal-date" type="date" className="input" min={today()} value={targetDate} onChange={(event) => setTargetDate(event.target.value)} />
             </Field>
             <Field label="Contributo mensile" htmlFor="goal-monthly" hint="Serve per la stima">

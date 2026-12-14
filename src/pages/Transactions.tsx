@@ -1,23 +1,25 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, EmptyState, PageHead, Segmented } from "../components/ui";
-import { CategoryIcon, Icon } from "../components/icons";
+import { Icon } from "../components/icons";
+import { CategoryTile } from "../components/category";
 import { useRouter } from "../router";
 import { useVelora } from "../store";
-import { Transaction, iso, monthStart, totalsOf } from "../model";
-import { shortDate } from "../lib/format";
+import { Transaction, iso, monthStart, totalsOf, walletOf } from "../model";
+import { shortDate, type Currency } from "../lib/format";
 
 type Range = "month" | "quarter" | "year" | "all";
 type Sort = "date" | "amount-desc" | "amount-asc";
 const PAGE_SIZE = 12;
 
 export default function Transactions({ onNewTransaction }: { onNewTransaction: () => void }) {
-  const { state, fmt } = useVelora();
+  const { state, fmt, currencyOf } = useVelora();
   const { navigate } = useRouter();
   const { transactions, categories, settings } = state;
 
   const [query, setQuery] = useState("");
   const [type, setType] = useState<"all" | "expense" | "income">("all");
   const [category, setCategory] = useState<string>("all");
+  const [wallet, setWallet] = useState<string>("all");
   const [range, setRange] = useState<Range>("quarter");
   const [sort, setSort] = useState<Sort>("date");
   const [page, setPage] = useState(1);
@@ -30,7 +32,7 @@ export default function Transactions({ onNewTransaction }: { onNewTransaction: (
 
   useEffect(() => {
     setPage(1);
-  }, [query, type, category, range, sort]);
+  }, [query, type, category, wallet, range, sort]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -43,6 +45,7 @@ export default function Transactions({ onNewTransaction }: { onNewTransaction: (
       if (transaction.date < from) return false;
       if (type !== "all" && transaction.type !== type) return false;
       if (category !== "all" && transaction.categoryId !== category) return false;
+      if (wallet !== "all" && (walletOf(transaction, state.wallets)?.id ?? "") !== wallet) return false;
       if (!q) return true;
       const cat = categories.find((c) => c.id === transaction.categoryId)?.name ?? "";
       return `${transaction.merchant} ${transaction.notes} ${cat} ${transaction.method}`.toLowerCase().includes(q);
@@ -53,9 +56,20 @@ export default function Transactions({ onNewTransaction }: { onNewTransaction: (
     if (sort === "amount-desc") sorted.sort((a, b) => b.amount - a.amount);
     if (sort === "amount-asc") sorted.sort((a, b) => a.amount - b.amount);
     return sorted;
-  }, [transactions, categories, query, type, category, range, sort]);
+  }, [transactions, categories, state.wallets, query, type, category, wallet, range, sort]);
 
-  const totals = totalsOf(filtered);
+  const perCurrency = useMemo(() => {
+    const map = new Map<Currency, Transaction[]>();
+    for (const transaction of filtered) {
+      const currency = currencyOf(transaction);
+      const list = map.get(currency) ?? [];
+      list.push(transaction);
+      map.set(currency, list);
+    }
+    return [...map.entries()].map(([currency, list]) => ({ currency, totals: totalsOf(list) }));
+  }, [filtered, currencyOf]);
+  const mainTotals = perCurrency.find((group) => group.currency === settings.currency)?.totals ?? null;
+  const otherTotals = perCurrency.filter((group) => group.currency !== settings.currency);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const categoryOf = (id: string) => categories.find((c) => c.id === id);
@@ -64,12 +78,10 @@ export default function Transactions({ onNewTransaction }: { onNewTransaction: (
   return (
     <div className="page">
       <PageHead
-        eyebrow="Movimenti"
-        title="Transazioni"
-        sub="Cerca, filtra e apri ogni movimento. Tutti i dati sono manuali e locali."
+        title="Movimenti"
         actions={
-          <Button variant="primary" size="sm" icon={<Icon name="plus" size={15} />} onClick={onNewTransaction}>
-            Nuova
+          <Button variant="ghost" size="sm" className="desktop-only" icon={<Icon name="plus" size={15} />} onClick={onNewTransaction}>
+            Nuova spesa
           </Button>
         }
       />
@@ -109,7 +121,24 @@ export default function Transactions({ onNewTransaction }: { onNewTransaction: (
             <option value="all">Categorie</option>
             {categories.map((item) => (
               <option key={item.id} value={item.id}>
-                {item.name}
+                {item.emoji} {item.name}
+              </option>
+            ))}
+          </select>
+          <label className="sr-only" htmlFor="tx-wallet-filter">
+            Portafoglio
+          </label>
+          <select
+            id="tx-wallet-filter"
+            className="select"
+            style={{ flex: "1 1 40%", minWidth: 140 }}
+            value={wallet}
+            onChange={(event) => setWallet(event.target.value)}
+          >
+            <option value="all">Portafogli</option>
+            {state.wallets.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name} · {item.currency}
               </option>
             ))}
           </select>
@@ -134,9 +163,13 @@ export default function Transactions({ onNewTransaction }: { onNewTransaction: (
 
         <div className="row-between" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
           <span className="small">
-            {filtered.length} transazioni · spese {fmt(totals.expenses)} · entrate {fmt(totals.income)}
+            {filtered.length} transazioni
+            {mainTotals ? ` · spese ${fmt(mainTotals.expenses, { currency: settings.currency })} · entrate ${fmt(mainTotals.income, { currency: settings.currency })}` : ""}
+            {otherTotals.length > 0
+              ? ` · fuori dal totale: ${otherTotals.map((group) => group.currency).join(", ")}`
+              : ""}
           </span>
-          {(query || type !== "all" || category !== "all" || range !== "quarter") && (
+          {(query || type !== "all" || category !== "all" || wallet !== "all" || range !== "quarter") && (
             <Button
               variant="quiet"
               size="sm"
@@ -144,6 +177,7 @@ export default function Transactions({ onNewTransaction }: { onNewTransaction: (
                 setQuery("");
                 setType("all");
                 setCategory("all");
+                setWallet("all");
                 setRange("quarter");
               }}
             >
@@ -214,22 +248,20 @@ export default function Transactions({ onNewTransaction }: { onNewTransaction: (
     const cat = categoryOf(transaction.categoryId);
     return (
       <button type="button" className="list-row" onClick={onOpen}>
-        <span className="avatar" style={{ background: `${cat?.color ?? "#8E8AA8"}20`, color: cat?.color ?? "var(--ink-2)" }}>
-          <CategoryIcon name={cat?.icon ?? "bag"} size={16} />
-        </span>
+        <CategoryTile category={cat} />
         <span style={{ minWidth: 0 }}>
           <span className="row-title">
             <span className="truncate">{transaction.merchant}</span>
             {transaction.demo ? <Badge tone="lav">Demo</Badge> : null}
           </span>
           <span className="row-meta" style={{ display: "block" }}>
-            {cat?.name ?? "Categoria"} · {shortDate(transaction.date, settings.locale)} · {transaction.method}
-            {transaction.notes ? ` · ${transaction.notes}` : ""}
+            {cat?.name ?? "Categoria"} · {walletOf(transaction, state.wallets)?.name ?? "—"} ·{" "}
+            {shortDate(transaction.date, settings.locale)}
           </span>
         </span>
         <span className={`amount num ${transaction.type === "income" ? "income" : "expense"}`}>
           {transaction.type === "income" ? "+" : "−"}
-          {fmt(transaction.amount)}
+          {fmt(transaction.amount, { currency: currencyOf(transaction) })}
         </span>
       </button>
     );

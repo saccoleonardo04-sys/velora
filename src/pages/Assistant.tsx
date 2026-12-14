@@ -35,9 +35,7 @@ export default function Assistant() {
   return (
     <div className="page">
       <PageHead
-        eyebrow="Assistente"
         title="Domande sui tuoi numeri"
-        sub="Risposte calcolate in locale sulle transazioni salvate. Nessuna chiamata a servizi AI esterni."
         actions={
           messages.length > 0 ? (
             <Button variant="ghost" size="sm" onClick={() => setMessages([])} icon={<Icon name="repeat" size={15} />}>

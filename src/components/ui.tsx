@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./icons";
 
 /* ---------------------------- button ---------------------------- */
@@ -211,6 +211,28 @@ export function Dialog({
 }) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
+  // The sheet stays mounted for a moment while it closes, so it never snaps away.
+  const [mounted, setMounted] = useState(open);
+  const [leaving, setLeaving] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      setLeaving(false);
+      return;
+    }
+    if (!mounted) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setMounted(false);
+      return;
+    }
+    setLeaving(true);
+    const timer = window.setTimeout(() => {
+      setMounted(false);
+      setLeaving(false);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [open, mounted]);
 
   useEffect(() => {
     if (!open) return;
@@ -248,12 +270,15 @@ export function Dialog({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return (
-    <div className="overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div
+      className={`overlay ${leaving ? "is-leaving" : ""}`}
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
       <div
-        className="dialog"
+        className={`dialog ${leaving ? "is-leaving" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

@@ -1,13 +1,15 @@
 import React, { useState } from "react";
 import { Badge, Button, Card, CardHead, Dialog, EmptyState, PageHead } from "../components/ui";
-import { CategoryIcon, Icon } from "../components/icons";
+import { Icon } from "../components/icons";
+import { CategoryTile } from "../components/category";
 import { Link, useRouter } from "../router";
 import { useVelora } from "../store";
+import { walletOf } from "../model";
 import TransactionForm from "./TransactionForm";
 import { longDate, shortDate } from "../lib/format";
 
 export default function TransactionDetail({ id }: { id: string }) {
-  const { state, fmt, deleteTransaction, toast } = useVelora();
+  const { state, fmt, currencyOf, deleteTransaction, toast } = useVelora();
   const { navigate } = useRouter();
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -33,6 +35,8 @@ export default function TransactionDetail({ id }: { id: string }) {
   }
 
   const category = state.categories.find((c) => c.id === transaction.categoryId);
+  const wallet = walletOf(transaction, state.wallets);
+  const currency = currencyOf(transaction);
   const siblings = state.transactions.filter((t) => t.merchant === transaction.merchant && t.id !== transaction.id).slice(0, 3);
 
   return (
@@ -62,12 +66,7 @@ export default function TransactionDetail({ id }: { id: string }) {
       <div className="grid grid-split">
         <Card>
           <div className="row" style={{ gap: 14 }}>
-            <span
-              className="avatar"
-              style={{ width: 52, height: 52, borderRadius: 16, background: `${category?.color ?? "#8E8AA8"}20`, color: category?.color }}
-            >
-              <CategoryIcon name={category?.icon ?? "bag"} size={22} />
-            </span>
+            <CategoryTile category={category} size={52} />
             <div>
               <div className="eyebrow">Importo</div>
               <div
@@ -75,8 +74,9 @@ export default function TransactionDetail({ id }: { id: string }) {
                 style={{ fontSize: 38, color: transaction.type === "income" ? "var(--positive)" : "var(--ink)" }}
               >
                 {transaction.type === "income" ? "+" : "−"}
-                {fmt(transaction.amount)}
+                {fmt(transaction.amount, { currency })}
               </div>
+              <span className="tiny">Scritto in {currency}</span>
             </div>
             {transaction.demo ? <Badge tone="lav">Demo</Badge> : null}
           </div>
@@ -86,6 +86,7 @@ export default function TransactionDetail({ id }: { id: string }) {
           <div className="stack-sm">
             {[
               { label: "Categoria", value: category?.name ?? "—" },
+              { label: "Portafoglio", value: wallet ? `${wallet.name} · ${wallet.currency}` : "—" },
               { label: "Data", value: longDate(transaction.date, state.settings.locale) },
               { label: "Metodo di pagamento", value: transaction.method },
               { label: "Nota", value: transaction.notes || "Nessuna nota" },
@@ -117,7 +118,7 @@ export default function TransactionDetail({ id }: { id: string }) {
                         {sibling.notes || sibling.method}
                       </span>
                     </span>
-                    <span className="amount num">{fmt(sibling.amount)}</span>
+                    <span className="amount num">{fmt(sibling.amount, { currency: currencyOf(sibling) })}</span>
                   </button>
                 ))}
               </div>

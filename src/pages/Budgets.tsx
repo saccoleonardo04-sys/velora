@@ -1,15 +1,23 @@
 import React, { useMemo, useState } from "react";
 import { Badge, Bar, Button, Card, CardHead, Dialog, EmptyState, Field, PageHead } from "../components/ui";
-import { CategoryIcon, Icon } from "../components/icons";
+import { Icon } from "../components/icons";
+import { CategoryTile } from "../components/category";
+import { NewCategoryDialog } from "../components/category";
 import { useVelora } from "../store";
-import { budgetStatuses } from "../model";
+import { budgetStatuses, transactionsInCurrency } from "../model";
 import { parseAmount } from "../lib/format";
 
 export default function Budgets() {
-  const { state, fmt, saveBudget, deleteBudget, addCategory, toast } = useVelora();
+  const { state, fmt, saveBudget, deleteBudget, toast } = useVelora();
+  const main = state.settings.currency;
+  // Budgets and their limits are in the main currency: other currencies stay apart.
+  const mainTransactions = useMemo(
+    () => transactionsInCurrency(state.transactions, state.wallets, main, main),
+    [state.transactions, state.wallets, main],
+  );
   const statuses = useMemo(
-    () => budgetStatuses(state.budgets, state.transactions, state.categories).sort((a, b) => b.ratio - a.ratio),
-    [state.budgets, state.transactions, state.categories],
+    () => budgetStatuses(state.budgets, mainTransactions, state.categories).sort((a, b) => b.ratio - a.ratio),
+    [state.budgets, mainTransactions, state.categories],
   );
 
   const [editorOpen, setEditorOpen] = useState(false);
@@ -18,7 +26,7 @@ export default function Budgets() {
   const [limit, setLimit] = useState("");
   const [period, setPeriod] = useState<"monthly" | "weekly">("monthly");
   const [error, setError] = useState("");
-  const [newCategory, setNewCategory] = useState("");
+  const [newCategoryOpen, setNewCategoryOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
   const expenseCategories = state.categories.filter((c) => c.kind === "expense");
@@ -59,9 +67,7 @@ export default function Budgets() {
   return (
     <div className="page">
       <PageHead
-        eyebrow="Pianificazione"
         title="Budget"
-        sub="Un limite per categoria, un avviso quando serve. Il mese si misura sulle transazioni salvate."
         actions={
           <Button variant="primary" size="sm" icon={<Icon name="plus" size={15} />} onClick={() => openEditor()}>
             Nuovo budget
@@ -70,6 +76,8 @@ export default function Budgets() {
       />
 
       {statuses.length > 0 ? (
+        <>
+        <p className="tiny">Limiti e spese in valuta principale ({main}). I portafogli in altre valute non entrano in questi numeri.</p>
         <div className="grid grid-3">
           <Card className="card-tight">
             <span className="metric-label">Limite totale</span>
@@ -95,6 +103,7 @@ export default function Budgets() {
             </span>
           </Card>
         </div>
+        </>
       ) : null}
 
       {statuses.length === 0 ? (
@@ -118,12 +127,7 @@ export default function Budgets() {
               <Card key={status.budget.id}>
                 <div className="row-between" style={{ alignItems: "flex-start" }}>
                   <div className="row" style={{ gap: 12 }}>
-                    <span
-                      className="avatar"
-                      style={{ background: `${status.category.color}20`, color: status.category.color }}
-                    >
-                      <CategoryIcon name={status.category.icon} size={16} />
-                    </span>
+                    <CategoryTile category={status.category} />
                     <div>
                       <div className="h4">{status.category.name}</div>
                       <div className="tiny">{status.budget.period === "monthly" ? "Budget mensile" : "Budget settimanale"}</div>
@@ -146,7 +150,7 @@ export default function Budgets() {
 
                 <Bar
                   ratio={status.ratio}
-                  tone={status.state === "over" ? "negative" : status.state === "close" ? "warning" : "positive"}
+                  tone={status.state === "over" ? "negative" : status.state === "close" ? "warning" : "lav"}
                   label={`Budget ${status.category.name}`}
                 />
 
@@ -203,7 +207,7 @@ export default function Budgets() {
             <select id="budget-category" className="select" value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
               {expenseCategories.map((category) => (
                 <option key={category.id} value={category.id}>
-                  {category.name}
+                  {category.emoji} {category.name}
                   {state.budgets.some((b) => b.categoryId === category.id && b.id !== editingId) ? " (già usata)" : ""}
                 </option>
               ))}
@@ -229,30 +233,10 @@ export default function Budgets() {
             </Field>
           </div>
           <div className="field">
-            <label className="label" htmlFor="budget-newcat">
-              Aggiungi una categoria
-            </label>
-            <div className="row">
-              <input
-                id="budget-newcat"
-                className="input"
-                value={newCategory}
-                onChange={(event) => setNewCategory(event.target.value)}
-                placeholder="Es. Animali"
-              />
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  if (newCategory.trim().length < 2) return;
-                  addCategory(newCategory.trim(), "expense");
-                  setNewCategory("");
-                  toast("Categoria aggiunta");
-                }}
-              >
-                Aggiungi
-              </Button>
-            </div>
-            <span className="field-hint">Le categorie nuove si possono usare anche per le transazioni.</span>
+            <span className="label">Categoria mancante?</span>
+            <Button variant="ghost" icon={<Icon name="plus" size={15} />} onClick={() => setNewCategoryOpen(true)}>
+              Crea una categoria
+            </Button>
           </div>
         </div>
       </Dialog>
@@ -280,6 +264,8 @@ export default function Budgets() {
           </>
         }
       />
+
+      <NewCategoryDialog open={newCategoryOpen} onClose={() => setNewCategoryOpen(false)} kind="expense" />
     </div>
   );
 }

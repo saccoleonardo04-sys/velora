@@ -17,6 +17,7 @@ type IconName =
   | "chevron-right"
   | "chevron-left"
   | "chevron-down"
+  | "mail"
   | "close"
   | "check"
   | "filter"
@@ -65,6 +66,7 @@ const PATHS: Record<IconName, string[]> = {
   "chevron-right": ["M9 6l6 6-6 6"],
   "chevron-left": ["M15 6l-6 6 6 6"],
   "chevron-down": ["M6 9l6 6 6-6"],
+  mail: ["M3.5 6.5h17v11h-17z", "M3.5 7l8.5 6 8.5-6"],
   close: ["M6 6l12 12M18 6 6 18"],
   check: ["M4.5 12.5 9 17l10.5-10.5"],
   filter: ["M4 6h16M7 12h10M10 18h4"],
@@ -135,79 +137,36 @@ export function CategoryIcon({ name, size = 18 }: { name: string; size?: number 
   return <Icon name={known} size={size} />;
 }
 
-/** VELORA mark: the official V. Two ribbons, round ends, light from the top right. */
-const ARM_LEFT = "M222 330 L512 742";
-const ARM_RIGHT = "M802 330 L512 742";
+/** VELORA mark: the official V, used as an image and never redrawn.
+The file is the user's PNG (files/velora_V.png) with the background cut and the
+drawing trimmed: 1052 × 874. `tools/build-mark.mjs` rebuilds every size. */
+const MARK_RATIO = 1052 / 874;
 
-/** Official app icon: the same V on a near-black rounded tile. */
+/** Official app icon: the same V on the near-black rounded tile. */
 export function VeloraIcon({ size = 42 }: { size?: number }) {
-  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
-    <svg
+    <img
+      src="/icon-512.png"
+      alt=""
       width={size}
       height={size}
-      viewBox="0 0 1024 1024"
-      fill="none"
-      aria-hidden="true"
       className="brand-mark brand-icon"
-      style={{ flex: "none" }}
-    >
-      <defs>
-        <radialGradient id={`ti${uid}`} cx="50%" cy="16%" r="84%">
-          <stop stopColor="#1F242C" />
-          <stop offset="0.55" stopColor="#14171C" />
-          <stop offset="1" stopColor="#0A0C0F" />
-        </radialGradient>
-        <linearGradient id={`il${uid}`} x1="222" y1="330" x2="512" y2="742" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#5527AE" />
-          <stop offset="0.55" stopColor="#6C33C8" />
-          <stop offset="1" stopColor="#7C43D9" />
-        </linearGradient>
-        <linearGradient id={`ir${uid}`} x1="802" y1="330" x2="512" y2="742" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#EFE8FC" />
-          <stop offset="0.32" stopColor="#C6ADF2" />
-          <stop offset="0.66" stopColor="#9B6FE0" />
-          <stop offset="1" stopColor="#7B47D1" />
-        </linearGradient>
-      </defs>
-      <rect width="1024" height="1024" rx="230" fill={`url(#ti${uid})`} />
-      <g transform="translate(512 512) scale(1.15) translate(-512 -536)" fill="none" strokeLinecap="round">
-        <path d={ARM_LEFT} stroke={`url(#il${uid})`} strokeWidth={168} />
-        <path d={ARM_RIGHT} stroke={`url(#ir${uid})`} strokeWidth={168} />
-      </g>
-    </svg>
+      draggable={false}
+    />
   );
 }
 
+/** The bare V, cut to the drawing so it sits well next to the wordmark. */
 export function VeloraMark({ size = 34 }: { size?: number }) {
-  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
-    <svg
-      width={size}
+    <img
+      src="/velora-mark.png"
+      alt=""
+      width={Math.round(size * MARK_RATIO)}
       height={size}
-      viewBox="0 0 1024 1024"
-      fill="none"
-      aria-hidden="true"
       className="brand-mark"
-      style={{ flex: "none" }}
-    >
-      <defs>
-        <linearGradient id={`vl${uid}`} x1="222" y1="330" x2="512" y2="742" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#5527AE" />
-          <stop offset="0.55" stopColor="#6C33C8" />
-          <stop offset="1" stopColor="#7C43D9" />
-        </linearGradient>
-        <linearGradient id={`vr${uid}`} x1="802" y1="330" x2="512" y2="742" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#EFE8FC" />
-          <stop offset="0.32" stopColor="#C6ADF2" />
-          <stop offset="0.66" stopColor="#9B6FE0" />
-          <stop offset="1" stopColor="#7B47D1" />
-        </linearGradient>
-      </defs>
-      <g fill="none" strokeLinecap="round">
-        <path d={ARM_LEFT} stroke={`url(#vl${uid})`} strokeWidth={168} />
-        <path d={ARM_RIGHT} stroke={`url(#vr${uid})`} strokeWidth={168} />
-      </g>
-    </svg>
+      decoding="async"
+      draggable={false}
+    />
   );
 }
